@@ -1,0 +1,78 @@
+:root {
+  color-scheme: dark;
+  --outer: #141414;
+  --pane: #1f1f1f;
+  --side: #181818;
+  --border: #2b2b2b;
+  --text: #cccccc;
+  --muted: #8b8b8b;
+  --accent: #0078d4;
+  --hover: #2a2d2e;
+  --active: #37373d;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--outer);
+  color: var(--text);
+  font-family: "Inter Variable", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  overflow: hidden;
+}
+
+button,
+select,
+input,
+textarea {
+  color-scheme: dark;
+  font-family: inherit;
+}
+button {
+  color: inherit;
+}
+
+select {
+  -webkit-appearance: none !important;
+  appearance: none !important;
+  background-color: #26292d !important;
+  color: #cccccc !important;
+  border: 1px solid #2b2b2b !important;
+  border-radius: 6px !important;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+select option,
+select optgroup {
+  background: #252526 !important;
+  color: #cccccc !important;
+}
+
+input,
+textarea {
+  background-color: #1f1f1f;
+  color: #cccccc;
+  border-color: #2b2b2b;
+}
+input::placeholder,
+textarea::placeholder {
+  color: #6e6e6e;
+}
+
+button:not([class]):not([role]) {
+  background: #26292d;
+  color: #cccccc;
+  border: 1px solid #2b2b2b;
+  border-radius: 6px;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #3a3a3a;
+  border-radius: 6px;
+}
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}

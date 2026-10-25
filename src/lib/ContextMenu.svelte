@@ -1,0 +1,45 @@
+<script lang="ts">
+  import { ws } from "./workspace.svelte";
+  const close = () => (ws.menu = null);
+</script>
+
+<svelte:window
+  onclick={close}
+  onblur={close}
+  onresize={close}
+  onkeydown={(e) => { if (e.key === "Escape") close(); }}
+  oncontextmenucapture={close}
+/>
+
+{#if ws.menu}
+  <div class="menu" role="menu" style:left="{ws.menu.x}px" style:top="{ws.menu.y}px">
+    {#each ws.menu.items as it}
+      {#if it.separator}
+        <hr />
+      {:else}
+        <button
+          role="menuitem"
+          class:danger={it.danger}
+          disabled={it.disabled}
+          onmousedown={(e) => e.preventDefault()}
+          onclick={() => { const a = it.action; ws.menu = null; a?.(); }}
+        >
+          <span>{it.label}</span>
+          {#if it.hint}<kbd>{it.hint}</kbd>{/if}
+        </button>
+      {/if}
+    {/each}
+  </div>
+{/if}
+
+<style>
+  .menu { position: fixed; z-index: 1000; min-width: 220px; padding: 4px; background: #252526; border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); }
+  button { display: flex; justify-content: space-between; align-items: center; gap: 24px; width: 100%; height: 28px; padding: 0 10px; background: none; border: 0; border-radius: 5px; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
+  button:hover:not(:disabled) { background: var(--accent); color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  .danger { color: #f48771; }
+  .danger:hover:not(:disabled) { background: #a1260d; color: #fff; }
+  kbd { font: inherit; font-size: 11px; color: var(--muted); }
+  button:hover:not(:disabled) kbd { color: #ddd; }
+  hr { border: 0; border-top: 1px solid var(--border); margin: 4px 2px; }
+</style>
