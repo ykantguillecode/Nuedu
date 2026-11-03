@@ -7,6 +7,9 @@ use std::collections::HashSet;
 use std::time::Duration;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use tauri::Emitter;
+use tauri::path::BaseDirectory;
+
+mod pdf;
 
 #[derive(Default)]
 struct FsWatch(Mutex<Option<RecommendedWatcher>>);
@@ -307,7 +310,7 @@ fn unique_path(dir: &Path, stem: &str) -> PathBuf {
 }
 
 #[tauri::command]
-async fn import_pdf(pdf_path: String, dir: String, v: State<'_, Vault>) -> Result<String, String> {
+async fn import_pdf(app: AppHandle, pdf_path: String, dir: String, v: State<'_, Vault>) -> Result<String, String> {
     let target_dir = resolve(&v, &dir)?;
     let pdf = PathBuf::from(&pdf_path);
     if pdf.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")) != Some(true) {
@@ -315,11 +318,15 @@ async fn import_pdf(pdf_path: String, dir: String, v: State<'_, Vault>) -> Resul
     }
     let stem = pdf.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "PDF".into());
 
+    let lib_dir = if cfg!(debug_assertions) {
+        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/libs"))
+    } else {
+        app.path().resolve("libs", BaseDirectory::Resource).map_err(|e| e.to_string())?
+    };
+
     tauri::async_runtime::spawn_blocking(move || {
         let bytes = fs::read(&pdf).map_err(|e| e.to_string())?;
-        let raw = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem(&bytes))
-            .map_err(|_| "No se pudo procesar este PDF".to_string())?
-            .map_err(|e| format!("{e:?}"))?;
+        let raw = pdf::extraer_texto(bytes, lib_dir)?;
         let text = clean_text(&raw);
         if text.is_empty() {
             return Err("El PDF no contiene texto (¿es un escaneo?)".to_string());
