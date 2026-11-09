@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { EditorView, keymap } from "@codemirror/view";
+  import { EditorView, keymap, drawSelection } from "@codemirror/view";
   import { EditorState } from "@codemirror/state";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
@@ -17,10 +17,12 @@
   import { ws } from "./workspace.svelte";
   import { searchExt } from "./search";
 
+
   let { id, doc }: { id: number; doc: string } = $props();
   let host: HTMLDivElement;
   let view: EditorView | undefined;
   let shown = 0;
+
 
   const style = HighlightStyle.define([
     { tag: t.strong, fontWeight: "700" },
@@ -29,6 +31,7 @@
     { tag: t.monospace, fontFamily: "ui-monospace, monospace", background: "#2a2a2a" },
     { tag: t.heading, fontWeight: "700" },
   ]);
+
 
   const theme = EditorView.theme(
     {
@@ -70,11 +73,13 @@
     { dark: true }
   );
 
+
   function makeState(tabId: number, text: string) {
     return EditorState.create({
       doc: text,
       selection: { anchor: splitFm(text).bodyStart },
       extensions: [
+        drawSelection(),
         history(),
         searchExt,
         keymap.of([{ key: "Tab", run: tableTab }, ...defaultKeymap, ...historyKeymap]),
@@ -102,9 +107,11 @@
     });
   }
 
+
   const remember = () => {
     if (view && ws.byId(shown)) ws.editorStates.set(shown, view.state);
   };
+
 
   onMount(() => {
     shown = id;
@@ -113,6 +120,7 @@
       parent: host,
     });
     ws.view = view;
+    (window as any).cmv = view; // TEMPORAL: depuración, borrar después
     document.fonts?.ready.then(() => view?.requestMeasure());
     return () => {
       remember();
@@ -120,6 +128,7 @@
       ws.view = null;
     };
   });
+
 
   $effect(() => {
     const next = id;
@@ -130,7 +139,9 @@
   });
 </script>
 
+
 <div bind:this={host} class="host"></div>
+
 
 <style>
   .host { height: 100%; min-width: 0; }

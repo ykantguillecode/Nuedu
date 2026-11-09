@@ -1,0 +1,50 @@
+## Planning propuesto para Orbit.rs
+
+Lo organizaría en etapas para consolidar primero las funciones básicas y dejar el cambio de marco de ventana —el de mayor riesgo técnico— para el final.
+
+### 1. Base de navegación y organización
+- **Búsqueda de bóveda:** buscar en el contenido de todas las notas, mostrar fragmentos coincidentes y abrir el resultado.
+- **Favoritos:** añadir y quitar notas o carpetas de favoritos, con una sección accesible desde el lateral.
+- **Etiquetas:** extraerlas de las propiedades existentes, permitir filtrarlas y mostrar notas relacionadas.
+
+**Criterio de cierre:** se puede encontrar y abrir una nota por contenido, favorito o etiqueta.
+
+### 2. Mejoras del editor Markdown
+- Enriquecer los comandos de edición, atajos, listas, tareas, tablas, citas, código e imágenes.
+- Incorporar **LaTeX** en el renderizado Markdown, tanto en línea como en bloque.
+- Mantener una representación Markdown portable y una vista previa coherente.
+
+**Criterio de cierre:** las funciones nuevas no rompen notas Markdown existentes y se pueden editar mediante teclado y menús.
+
+### 3. Vistas de trabajo
+- Añadir una **vista dual** para dos apuntes o para esquema y apunte.
+- Permitir cambiar la distribución, intercambiar paneles y cerrar una vista sin perder el estado de edición.
+
+**Dependencia:** conviene definir antes cómo se conservan el estado y las pestañas de cada editor, ya que ahora el espacio de trabajo gestiona una vista activa.
+
+### 4. Bloques editables y contenido anidado
+- Diseñar un modelo de bloques para títulos, párrafos, listas, tareas, citas, código y otros elementos.
+- Permitir anidación, selección, movimiento y edición de bloques.
+- Definir cómo se guardan como Markdown para evitar encerrar las notas en un formato propietario.
+
+**Nota:** es una etapa amplia; recomiendo hacer primero un prototipo acotado, por ejemplo, listas anidadas y tareas, antes de convertir todo el editor.
+
+### 5. Menús y cinta lateral
+- Revisar y unificar los menús de clic derecho: editor, árbol de archivos, pestañas y carpetas.
+- Actualizar la cinta lateral para agrupar las acciones principales y hacerlas más claras.
+- Añadir un menú superior propio: **Archivo, Editar, Ver**, con las mismas acciones y atajos de teclado.
+
+**Criterio de cierre:** cada acción importante tiene ubicación clara, atajo cuando corresponda y comportamiento consistente entre menús.
+
+### 6. Marco de ventana propio
+- Implementar una barra de título y controles de ventana personalizados usando las APIs de Tauri.
+- Gestionar arrastre, redimensionamiento, maximizar/restaurar y controles específicos del sistema operativo.
+- Comprobar accesibilidad, escalado y compatibilidad en cada plataforma objetivo.
+
+**Recomendación:** dejarlo al final y probarlo como prototipo independiente; un marco personalizado puede afectar funciones del sistema y variar entre Windows, macOS y Linux.
+
+### Orden resumido
+
+**Búsqueda → Favoritos y etiquetas → Editor y LaTeX → Vista dual → Bloques → Menús y cinta → Marco propio**
+
+En paralelo, añadiría pruebas y guardado seguro para cada etapa. Para el modelo de bloques, mantendría como requisito que las notas sigan siendo legibles y exportables como Markdown.

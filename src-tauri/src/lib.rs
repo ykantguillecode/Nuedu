@@ -66,7 +66,7 @@ pub fn run() {
         .manage(FsWatch::default())
         .invoke_handler(tauri::generate_handler![
             set_vault, vault_tree, read_note, write_note, create_dir, create_note, import_pdf, export_note, meta_read, 
-            meta_write, last_vault_get, last_vault_set, watch_vault, rename_entry, delete_entry, move_entry, import_md
+            meta_write, last_vault_get, last_vault_set, watch_vault, rename_entry, delete_entry, move_entry, import_md, import_pdfs
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar la aplicación");
@@ -115,7 +115,22 @@ fn meta_path(v: &State<Vault>, dir: &str, name: &str) -> Result<PathBuf, String>
     if name.is_empty() || name.contains('/') || name.contains('\\') || name.starts_with('.') {
         return Err("Nombre de metadatos no válido".into());
     }
-    Ok(resolve(v, dir)?.join(".rsmd").join(name))
+    let dir = resolve(v, dir)?;
+    let legacy = dir.join(".rsmd");
+    let current = dir.join(".orbitrs");
+    if legacy.is_dir() {
+        if !current.exists() {
+            fs::rename(&legacy, &current).map_err(|e| e.to_string())?;
+        } else if let Ok(entries) = fs::read_dir(&legacy) {
+            for entry in entries.filter_map(Result::ok) {
+                let dest = current.join(entry.file_name());
+                if !dest.exists() && entry.path().is_file() {
+                    let _ = fs::copy(entry.path(), dest);
+                }
+            }
+        }
+    }
+    Ok(current.join(name))
 }
 
 #[tauri::command]
@@ -135,7 +150,16 @@ fn meta_write(dir: String, name: String, content: String, v: State<Vault>) -> Re
 fn session_file(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir.join("session.json"))
+    let current = dir.join("session.json");
+    if !current.exists() {
+        if let Some(parent) = dir.parent() {
+            let legacy = parent.join("com.guille.rsmd").join("session.json");
+            if legacy.is_file() {
+                let _ = fs::copy(legacy, &current);
+            }
+        }
+    }
+    Ok(current)
 }
 
 #[tauri::command]
@@ -309,35 +333,88 @@ fn unique_path(dir: &Path, stem: &str) -> PathBuf {
     p
 }
 
-#[tauri::command]
-async fn import_pdf(app: AppHandle, pdf_path: String, dir: String, v: State<'_, Vault>) -> Result<String, String> {
-    let target_dir = resolve(&v, &dir)?;
-    let pdf = PathBuf::from(&pdf_path);
+fn pdf_lib_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    if cfg!(debug_assertions) {
+        Ok(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/libs")))
+    } else {
+        app.path()
+            .resolve("libs", tauri::path::BaseDirectory::Resource)
+            .map_err(|e| e.to_string())
+    }
+}
+
+
+fn import_one(pdf: &Path, target_dir: &Path, lib_dir: &Path) -> Result<String, String> {
     if pdf.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("pdf")) != Some(true) {
         return Err("El archivo no es un PDF".into());
     }
     let stem = pdf.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "PDF".into());
+    let bytes = fs::read(pdf).map_err(|e| e.to_string())?;
+    let raw = pdf::extraer_texto(bytes, lib_dir.to_path_buf())?;
+    let text = clean_text(&raw);
+    if text.is_empty() {
+        return Err("El PDF no contiene texto (¿es un escaneo?)".to_string());
+    }
+    let note = unique_path(target_dir, &stem);
+    let title = note.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| stem.clone());
+    fs::write(&note, format!("# {title}\n\n{text}\n")).map_err(|e| e.to_string())?;
+    Ok(note.to_string_lossy().to_string())
+}
 
-    let lib_dir = if cfg!(debug_assertions) {
-        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/libs"))
-    } else {
-        app.path().resolve("libs", BaseDirectory::Resource).map_err(|e| e.to_string())?
-    };
+
+#[tauri::command]
+async fn import_pdf(app: AppHandle, pdf_path: String, dir: String, v: State<'_, Vault>) -> Result<String, String> {
+    let target_dir = resolve(&v, &dir)?;
+    let lib_dir = pdf_lib_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || import_one(Path::new(&pdf_path), &target_dir, &lib_dir))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+
+#[derive(Serialize)]
+struct ImportResult {
+    file: String,
+    note: Option<String>,
+    error: Option<String>,
+}
+
+
+#[tauri::command]
+async fn import_pdfs(
+    app: AppHandle,
+    pdf_paths: Vec<String>,
+    dir: String,
+    v: State<'_, Vault>,
+) -> Result<Vec<ImportResult>, String> {
+    let target_dir = resolve(&v, &dir)?;
+    let lib_dir = pdf_lib_dir(&app)?;
+    let total = pdf_paths.len();
 
     tauri::async_runtime::spawn_blocking(move || {
-        let bytes = fs::read(&pdf).map_err(|e| e.to_string())?;
-        let raw = pdf::extraer_texto(bytes, lib_dir)?;
-        let text = clean_text(&raw);
-        if text.is_empty() {
-            return Err("El PDF no contiene texto (¿es un escaneo?)".to_string());
+        let mut results = Vec::with_capacity(total);
+        for (i, p) in pdf_paths.into_iter().enumerate() {
+            let file = Path::new(&p)
+                .file_name()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_else(|| p.clone());
+            let _ = app.emit(
+                "import-progress",
+                serde_json::json!({ "done": i, "total": total, "file": file }),
+            );
+            match import_one(Path::new(&p), &target_dir, &lib_dir) {
+                Ok(note) => results.push(ImportResult { file, note: Some(note), error: None }),
+                Err(e) => results.push(ImportResult { file, note: None, error: Some(e) }),
+            }
         }
-        let note = unique_path(&target_dir, &stem);
-        let title = note.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| stem.clone());
-        fs::write(&note, format!("# {title}\n\n{text}\n")).map_err(|e| e.to_string())?;
-        Ok(note.to_string_lossy().to_string())
+        let _ = app.emit(
+            "import-progress",
+            serde_json::json!({ "done": total, "total": total, "file": null }),
+        );
+        results
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -481,7 +558,9 @@ fn read_icon(p: &Path) -> Option<String> {
 }
 
 fn read_dir_icon(p: &Path) -> Option<String> {
-    let s = fs::read_to_string(p.join(".rsmd").join("icon.txt")).ok()?;
+    let s = fs::read_to_string(p.join(".orbitrs").join("icon.txt"))
+        .or_else(|_| fs::read_to_string(p.join(".rsmd").join("icon.txt")))
+        .ok()?;
     let t = s.trim();
     if t.is_empty() { None } else { Some(t.to_string()) }
 }

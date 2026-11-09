@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 
+
 export type Node = { name: string; path: string; is_dir: boolean; modified: number; icon: string | null; children: Node[] };
+
 
 export type SubjectConfig = {
   profesor: string;
@@ -11,6 +14,10 @@ export type SubjectConfig = {
   descripcion: string;
   examenes: Record<string, string>;
 };
+
+
+export type ImportResult = { file: string; note: string | null; error: string | null };
+
 
 export const api = {
   pickFolder: async () => {
@@ -31,6 +38,35 @@ export const api = {
     const file = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (typeof file !== "string") return null;
     return invoke<string>("import_pdf", { pdfPath: file, dir });
+  },
+  importPdfs: async (
+    dir: string,
+    onProgress?: (done: number, total: number, file: string | null) => void
+  ) => {
+    const sel = await open({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (!sel) return null;
+    const paths = Array.isArray(sel) ? sel : [sel];
+    if (paths.length === 0) return null;
+    return api.importPdfPaths(paths, dir, onProgress);
+  },
+  importPdfPaths: async (
+    paths: string[],
+    dir: string,
+    onProgress?: (done: number, total: number, file: string | null) => void
+  ) => {
+    const unlisten = await listen<{ done: number; total: number; file: string | null }>(
+      "import-progress",
+      (e) => onProgress?.(e.payload.done, e.payload.total, e.payload.file)
+    );
+    try {
+      const results = await invoke<ImportResult[]>("import_pdfs", { pdfPaths: paths, dir });
+      return {
+        ok: results.filter((r) => r.note),
+        failed: results.filter((r) => r.error),
+      };
+    } finally {
+      unlisten();
+    }
   },
   exportNote: async (path: string, format: "md" | "html", suggested: string) => {
     const dest = await save({

@@ -1,6 +1,6 @@
-# Tauri + SvelteKit + TypeScript
+# Orbit.rs
 
-This template should help get you started developing with Tauri, SvelteKit and TypeScript in Vite.
+Aplicación de escritorio para organizar asignaturas y apuntes en Markdown, con importación de PDF y exportación de notas.
 
 ## Recommended IDE Setup
 

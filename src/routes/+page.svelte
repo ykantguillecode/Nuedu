@@ -185,7 +185,7 @@
           {#if ws.showMap}<MindMap />{/if}
         {:else}
           <div class="empty">
-            <h2>RSMD</h2>
+            <h2>Orbit.rs</h2>
             <p>{ws.vaultRoot ? "Elige una nota o abre el inicio de una asignatura" : "Abre una carpeta para empezar"}</p>
             <small>Ctrl+O abrir · Ctrl+B barra lateral · Ctrl+S guardar · Ctrl+W cerrar pestaña</small>
           </div>

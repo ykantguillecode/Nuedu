@@ -2,10 +2,12 @@ import { ViewPlugin, Decoration, WidgetType, EditorView, type DecorationSet, typ
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { Range } from "@codemirror/state";
 
+
 const hide = Decoration.replace({});
 const rawTable = Decoration.line({ class: "cm-table-raw" });
 const MARKS = new Set(["EmphasisMark", "CodeMark", "StrikethroughMark", "HeaderMark"]);
 const SYMBOLS = ["•", "◦", "▪"];
+
 
 class BulletWidget extends WidgetType {
   constructor(readonly level: number) { super(); }
@@ -18,20 +20,28 @@ class BulletWidget extends WidgetType {
   }
 }
 
+
 function build(view: EditorView): DecorationSet {
   const { state } = view;
   const out: Range<Decoration>[] = [];
   const active = new Set<number>();
   for (const r of state.selection.ranges) {
     const a = state.doc.lineAt(r.from).number, z = state.doc.lineAt(r.to).number;
+    if (z - a > 50) {
+      // Selección grande (p. ej. Ctrl+A): solo se revela la línea del cursor
+      active.add(state.doc.lineAt(r.head).number);
+      continue;
+    }
     for (let n = a; n <= z; n++) active.add(n);
   }
+
 
   // Todo el documento (no solo lo visible): las alturas de línea deben ser coherentes
   const tree = ensureSyntaxTree(state, state.doc.length, 100) ?? syntaxTree(state);
   tree.iterate({
     enter: (node) => {
       const name = node.name;
+
 
       if (name === "Table") {
         const touched = state.selection.ranges.some((r) => r.from <= node.to && r.to >= node.from);
@@ -42,8 +52,10 @@ function build(view: EditorView): DecorationSet {
         return false;
       }
 
+
       const h = /^ATXHeading(\d)$/.exec(name);
       if (h) out.push(Decoration.line({ class: `cm-h${h[1]}` }).range(state.doc.lineAt(node.from).from));
+
 
       if (name === "ListMark") {
         const list = node.node.parent?.parent;
@@ -67,6 +79,7 @@ function build(view: EditorView): DecorationSet {
         return;
       }
 
+
       if (!MARKS.has(name)) return;
       if (active.has(state.doc.lineAt(node.from).number)) return;
       let end = node.to;
@@ -76,6 +89,7 @@ function build(view: EditorView): DecorationSet {
   });
   return Decoration.set(out, true);
 }
+
 
 export const livePreview = ViewPlugin.fromClass(
   class {
