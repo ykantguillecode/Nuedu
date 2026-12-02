@@ -17,6 +17,7 @@ export type SubjectConfig = {
 
 
 export type ImportResult = { file: string; note: string | null; error: string | null };
+export type SearchResult = { path: string; name: string; is_dir: boolean; excerpt: string; tags: string[] };
 
 
 export const api = {
@@ -30,6 +31,7 @@ export const api = {
   metaRead: (dir: string, name: string) => invoke<string | null>("meta_read", { dir, name }),
   metaWrite: (dir: string, name: string, content: string) => invoke<void>("meta_write", { dir, name, content }),
   tree: () => invoke<Node[]>("vault_tree"),
+  searchVault: (query: string) => invoke<SearchResult[]>("search_vault", { query }),
   read: (path: string) => invoke<string>("read_note", { path }),
   write: (path: string, content: string) => invoke<void>("write_note", { path, content }),
   createDir: (parent: string, name: string) => invoke<string>("create_dir", { parent, name }),

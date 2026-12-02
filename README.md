@@ -1,6 +1,6 @@
-# Orbit.rs
+# Nuedu
 
-Aplicación de escritorio para organizar asignaturas y apuntes en Markdown, con importación de PDF y exportación de notas.
+Aplicación de escritorio para organizar asignaturas y apuntes en Markdown. Incluye búsqueda en toda la bóveda, favoritos, navegación por etiquetas, importación de PDF y exportación de notas.
 
 ## Recommended IDE Setup
 

@@ -5,6 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import Editor from "$lib/Editor.svelte";
   import FileTree from "$lib/FileTree.svelte";
+  import VaultPanel from "$lib/VaultPanel.svelte";
   import Tabs from "$lib/Tabs.svelte";
   import SubjectHome from "$lib/SubjectHome.svelte";
   import NoteProperties from "$lib/NoteProperties.svelte";
@@ -20,6 +21,7 @@
   let dragging = false;
   let innerWidth = $state(1200);
   const compact = $derived(innerWidth < 820);
+  let sideMode = $state<"explorer" | "search" | "favorites" | "tags">("explorer");
 
     let showProps = $state(true);
   let propsWidth = $state(280);
@@ -79,7 +81,7 @@
   const endDrag = () => (dragging = false);
 
   function onkey(e: KeyboardEvent) {
-    if (!(e.ctrlKey || e.metaKey)) return;
+    if (e.defaultPrevented || !(e.ctrlKey || e.metaKey)) return;
     const k = e.key.toLowerCase();
     if (k === "s") { e.preventDefault(); if (ws.activeId !== null) ws.saveNow(ws.activeId); }
     else if (k === "w") { e.preventDefault(); if (ws.activeId !== null) ws.close(ws.activeId); }
@@ -105,10 +107,19 @@
 <div class="app">
   <div class="body">
     <nav class="activity">
-      <button class:on={ws.showSide} title="Explorador (Ctrl+B)" aria-label="Explorador" onclick={() => (ws.showSide = !ws.showSide)}>
+      <button class:on={ws.showSide && sideMode === "explorer"} title="Explorador (Ctrl+B)" aria-label="Explorador" onclick={() => { if (ws.showSide && sideMode === "explorer") ws.showSide = false; else { sideMode = "explorer"; ws.showSide = true; } }}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
           <path d="M6 3h8l4 4v14H6z" /><path d="M14 3v4h4" />
         </svg>
+      </button>
+      <button class:on={ws.showSide && sideMode === "search"} title="Buscar en la bóveda" aria-label="Buscar en la bóveda" disabled={!ws.vaultRoot} onclick={() => { sideMode = "search"; ws.showSide = true; }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      </button>
+      <button class:on={ws.showSide && sideMode === "favorites"} title="Favoritos" aria-label="Favoritos" disabled={!ws.vaultRoot} onclick={() => { sideMode = "favorites"; ws.showSide = true; }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>
+      </button>
+      <button class:on={ws.showSide && sideMode === "tags"} title="Etiquetas" aria-label="Etiquetas" disabled={!ws.vaultRoot} onclick={() => { sideMode = "tags"; ws.showSide = true; }}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M20 13 13 20 3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></svg>
       </button>
       <button title="Abrir carpeta (Ctrl+O)" aria-label="Abrir carpeta" onclick={() => ws.openVault()}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -132,6 +143,7 @@
 
     {#if ws.showSide}
       <aside class="pane side" class:overlay={compact} style:width="{ws.sideWidth}px">
+        {#if sideMode === "explorer"}
         <header>EXPLORADOR{ws.vaultRoot ? ` · ${ws.vaultName}` : ""}</header>
         <div class="toolbar">
           <button onclick={() => ws.newSubject()} disabled={!ws.vaultRoot} title="Nueva asignatura">+ Asignatura</button>
@@ -152,6 +164,9 @@
         >
           <FileTree nodes={ws.tree} />
         </div>
+        {:else}
+          <VaultPanel mode={sideMode} />
+        {/if}
       </aside>
       {#if compact}
         <button class="scrim" aria-label="Cerrar explorador" onclick={() => (ws.showSide = false)}></button>
@@ -185,7 +200,7 @@
           {#if ws.showMap}<MindMap />{/if}
         {:else}
           <div class="empty">
-            <h2>Orbit.rs</h2>
+            <h2>Nuedu</h2>
             <p>{ws.vaultRoot ? "Elige una nota o abre el inicio de una asignatura" : "Abre una carpeta para empezar"}</p>
             <small>Ctrl+O abrir · Ctrl+B barra lateral · Ctrl+S guardar · Ctrl+W cerrar pestaña</small>
           </div>

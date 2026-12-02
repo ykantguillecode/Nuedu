@@ -1,4 +1,5 @@
 import type { EditorView } from "@codemirror/view";
+import { bold, italic, strikethrough, inlineCode, bulletList, numberedList, taskList, quote, heading, codeBlock, link, image, inlineMath, displayMath } from "./editorCommands";
 import type { Node } from "./api";
 import { ws, findNode, type Tab } from "./workspace.svelte";
 
@@ -89,15 +90,6 @@ export function tabMenu(t: Tab): MenuItem[] {
 }
 
 // ---------- editor ----------
-function wrap(view: EditorView, mark: string) {
-  const { from, to } = view.state.selection.main;
-  view.dispatch({
-    changes: [{ from, insert: mark }, { from: to, insert: mark }],
-    selection: { anchor: from + mark.length, head: to + mark.length },
-  });
-  view.focus();
-}
-
 export function editorMenu(view: EditorView): MenuItem[] {
   const sel = view.state.selection.main;
   const has = !sel.empty;
@@ -133,12 +125,24 @@ export function editorMenu(view: EditorView): MenuItem[] {
       },
     },
     sep,
-    { label: "Negrita", hint: "**", action: () => wrap(view, "**") },
-    { label: "Cursiva", hint: "*", action: () => wrap(view, "*") },
-    { label: "Código", hint: "`", action: () => wrap(view, "`") },
-    { label: "Tachado", hint: "~~", action: () => wrap(view, "~~") },
+    { label: "Negrita", hint: "Ctrl+B", action: () => { bold(view); } },
+    { label: "Cursiva", hint: "Ctrl+I", action: () => { italic(view); } },
+    { label: "Tachado", hint: "Ctrl+Mayús+X", action: () => { strikethrough(view); } },
+    { label: "Código en línea", action: () => { inlineCode(view); } },
     sep,
-    { label: "Insertar emoji…", action: () => ws.insertEmoji() },
+    { label: "Título 1", hint: "Ctrl+Alt+1", action: () => { heading(1)(view); } },
+    { label: "Título 2", hint: "Ctrl+Alt+2", action: () => { heading(2)(view); } },
+    { label: "Título 3", hint: "Ctrl+Alt+3", action: () => { heading(3)(view); } },
+    { label: "Lista con viñetas", hint: "Ctrl+Mayús+8", action: () => { bulletList(view); } },
+    { label: "Lista numerada", hint: "Ctrl+Mayús+7", action: () => { numberedList(view); } },
+    { label: "Lista de tareas", hint: "Ctrl+Mayús+9", action: () => { taskList(view); } },
+    { label: "Cita", action: () => { quote(view); } },
+    { label: "Bloque de código", hint: "Ctrl+Alt+C", action: () => { codeBlock(view); } },
+    sep,
+    { label: "Insertar enlace…", hint: "Ctrl+K", action: () => { link(view); } },
+    { label: "Insertar imagen…", action: () => { image(view); } },
+    { label: "Fórmula en línea", hint: "Ctrl+Alt+M", action: () => { inlineMath(view); } },
+    { label: "Fórmula en bloque", action: () => { displayMath(view); } },
     { label: "Insertar emoji…", action: () => ws.insertEmoji() },
     { label: "Insertar tabla", action: () => ws.insertTable() },
   ];

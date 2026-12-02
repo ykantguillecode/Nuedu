@@ -2,6 +2,7 @@
   import { ws } from "./workspace.svelte";
   import { contextmenu, tabMenu } from "./menu";
   import { wheelx } from "./actions";
+  import EditorToolbar from "./EditorToolbar.svelte";
 
   let strip = $state<HTMLDivElement>();
   let canLeft = $state(false);
@@ -177,18 +178,7 @@
     <button class="arrow" aria-label="Pestañas siguientes" onclick={() => scrollDir(1)}>›</button>
   {/if}
 
-  <div class="actions">
-    <button title="Insertar emoji" aria-label="Insertar emoji" disabled={ws.active?.kind !== "note"} onclick={() => ws.insertEmoji()}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-        <circle cx="12" cy="12" r="9" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><path d="M9 9h.01M15 9h.01" />
-      </svg>
-    </button>
-    <button title="Insertar tabla" aria-label="Insertar tabla" disabled={ws.active?.kind !== "note"} onclick={() => ws.insertTable()}>
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
-        <rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16M15 4v16" />
-      </svg>
-    </button>
-  </div>
+  <EditorToolbar />
 </div>
 
 <style>
@@ -208,8 +198,4 @@
   .arrow { flex: none; width: 24px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
   .arrow:hover { background: #2a2d2e; color: var(--text); }
 
-  .actions { display: flex; align-items: center; padding: 0 6px; flex-shrink: 0; }
-  .actions button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 4px; border-radius: 6px; display: grid; place-items: center; }
-  .actions button:hover:not(:disabled) { color: #fff; background: #3a3d41; }
-  .actions button:disabled { opacity: .35; cursor: default; }
 </style>

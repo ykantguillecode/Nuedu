@@ -1,6 +1,6 @@
 {
-  "name": "orbit-rs",
-  "version": "0.1.0",
+  "name": "nuedu",
+  "version": "1.0.0-alpha.1",
   "description": "",
   "type": "module",
   "scripts": {
@@ -28,6 +28,7 @@
     "@tauri-apps/plugin-fs": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",
     "codemirror": "^6.0.2",
+    "katex": "^0.19.1",
     "marked": "^18.1.1",
     "pdf-lib": "^1.17.1",
     "pdfmake": "^0.3.13"

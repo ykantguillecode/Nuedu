@@ -97,6 +97,7 @@ export const countNotes = (n: Node) => collectNotes(n).length;
 class Workspace {
   vaultRoot = $state<string | null>(null);
   tree = $state<Node[]>([]);
+  favorites = $state<string[]>([]);
   tabs = $state<Tab[]>([]);
   activeId = $state<number | null>(null);
   selectedDir = $state<string | null>(null);
@@ -127,6 +128,7 @@ class Workspace {
   titleTimers = new Map<number, ReturnType<typeof setTimeout>>();
   persistTimer: ReturnType<typeof setTimeout> | undefined;
   fsBusy: Promise<void> = Promise.resolve();
+  favoriteSave: Promise<void> = Promise.resolve();
 
 
   get active() { return this.tabs.find((t) => t.id === this.activeId) ?? null; }
@@ -202,6 +204,7 @@ class Workspace {
       this.expanded = {};
       this.editorStates.clear();
       await this.refresh();
+      await this.loadFavorites();
       await this.restoreState();
       await api.watchVault().catch(() => {});
     });
@@ -268,6 +271,45 @@ class Workspace {
 
   // ---------- pestañas ----------
   async refresh() { this.tree = await api.tree(); }
+
+
+  async loadFavorites() {
+    if (!this.vaultRoot) return;
+    const raw = await api.metaRead(".", "favorites.json").catch(() => null);
+    if (!raw) { this.favorites = []; return; }
+    try {
+      const paths = JSON.parse(raw);
+      if (!Array.isArray(paths)) throw new Error("Formato inválido");
+      this.favorites = paths
+        .filter((path): path is string => typeof path === "string")
+        .map((path) => `${this.vaultRoot}/${path}`)
+        .filter((path) => findNode(this.tree, path) !== null);
+    } catch {
+      this.favorites = [];
+    }
+  }
+
+
+  async saveFavorites() {
+    if (!this.vaultRoot) return;
+    const relative = this.favorites
+      .filter((path) => path.startsWith(this.vaultRoot + "/"))
+      .map((path) => path.slice(this.vaultRoot!.length + 1));
+    const content = JSON.stringify(relative);
+    this.favoriteSave = this.favoriteSave
+      .catch(() => {})
+      .then(() => api.metaWrite(".", "favorites.json", content))
+      .catch((e) => { this.status = String(e); });
+    await this.favoriteSave;
+  }
+
+
+  toggleFavorite(path: string) {
+    this.favorites = this.favorites.includes(path)
+      ? this.favorites.filter((favorite) => favorite !== path)
+      : [...this.favorites, path];
+    void this.saveFavorites();
+  }
 
 
   async open(path: string) {
@@ -368,6 +410,8 @@ class Workspace {
     for (const k of Object.keys(this.expanded)) ex[re(k)] = this.expanded[k];
     this.expanded = ex;
     if (this.selectedDir) this.selectedDir = re(this.selectedDir);
+    this.favorites = this.favorites.map(re);
+    void this.saveFavorites();
   }
 
 
@@ -443,6 +487,8 @@ class Workspace {
         }
       }
       await api.remove(n.path);
+      this.favorites = this.favorites.filter((path) => path !== n.path && !path.startsWith(n.path + "/"));
+      await this.saveFavorites();
       if (this.selectedDir && (this.selectedDir === n.path || this.selectedDir.startsWith(n.path + "/"))) {
         this.selectedDir = null;
       }
@@ -475,6 +521,11 @@ class Workspace {
       }
     }
     if (this.selectedDir && !findNode(this.tree, this.selectedDir)) this.selectedDir = null;
+    const validFavorites = this.favorites.filter((path) => findNode(this.tree, path) !== null);
+    if (validFavorites.length !== this.favorites.length) {
+      this.favorites = validFavorites;
+      await this.saveFavorites();
+    }
   }
 
 

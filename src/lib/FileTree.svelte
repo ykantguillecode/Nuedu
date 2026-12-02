@@ -33,6 +33,7 @@
         {#if depth === 0}
           <button title="Inicio de la asignatura" onclick={() => ws.openHome(n.path)}>🏠</button>
         {/if}
+        <button title={ws.favorites.includes(n.path) ? "Quitar de favoritos" : "Añadir a favoritos"} aria-label={ws.favorites.includes(n.path) ? "Quitar de favoritos" : "Añadir a favoritos"} onclick={(e) => { e.stopPropagation(); ws.toggleFavorite(n.path); }}>{ws.favorites.includes(n.path) ? "★" : "☆"}</button>
         <button title={`Nuevo ${dirLabel}`} onclick={() => { ws.expanded[n.path] = true; ws.newDir(n); }}>📁</button>
         <button title="Nueva nota" onclick={() => { ws.expanded[n.path] = true; ws.newNote(n.path); }}>📝</button>
         <button title="Importar PDF aquí" onclick={() => { ws.expanded[n.path] = true; ws.importPdf(n.path); }}>📄</button>
@@ -44,6 +45,9 @@
         use:dragsource={() => info(n)}
         onclick={() => ws.open(n.path)}
       >{n.name.replace(/\.md$/, "")}</button>
+      <span class="actions">
+        <button title={ws.favorites.includes(n.path) ? "Quitar de favoritos" : "Añadir a favoritos"} aria-label={ws.favorites.includes(n.path) ? "Quitar de favoritos" : "Añadir a favoritos"} onclick={() => ws.toggleFavorite(n.path)}>{ws.favorites.includes(n.path) ? "★" : "☆"}</button>
+      </span>
     {/if}
   </div>
   {#if n.is_dir && ws.expanded[n.path]}

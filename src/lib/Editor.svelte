@@ -8,6 +8,8 @@
   import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
   import { tags as t } from "@lezer/highlight";
   import { livePreview } from "./livePreview";
+  import { mathPreview } from "./mathPreview";
+  import { editorKeymap } from "./editorCommands";
   import { tables, tableTab } from "./tables";
   import { frontmatterField } from "./fmfield";
   import { splitFm } from "./frontmatter";
@@ -65,6 +67,12 @@
       ".cm-table th, .cm-table td": { border: "1px solid #3a3a3a", padding: "6px 12px" },
       ".cm-table th": { background: "#26292d", fontWeight: "600" },
       ".cm-table code": { background: "#2a2a2a", padding: "0 4px", borderRadius: "4px" },
+      ".cm-math-inline": { display: "inline-block", verticalAlign: "middle", color: "#e5e5e5" },
+      ".cm-math-display": { overflowX: "auto", maxWidth: "100%", padding: "8px 0", textAlign: "center" },
+      ".cm-math-display .katex-display": { margin: "0" },
+      ".cm-math-error": { color: "#f48771" },
+      ".cm-math .katex": { fontSize: "1.05em" },
+      ".cm-math-display .katex": { whiteSpace: "normal" },
       ".cm-tooltip": { background: "#252526", border: "1px solid #2b2b2b", borderRadius: "8px", overflow: "hidden" },
       ".cm-tooltip-autocomplete ul li": { padding: "3px 10px" },
       ".cm-tooltip-autocomplete ul li[aria-selected]": { background: "#0078d4", color: "#ffffff" },
@@ -82,11 +90,12 @@
         drawSelection(),
         history(),
         searchExt,
-        keymap.of([{ key: "Tab", run: tableTab }, ...defaultKeymap, ...historyKeymap]),
+        keymap.of([...editorKeymap, { key: "Tab", run: tableTab }, ...defaultKeymap, ...historyKeymap]),
         markdown({ base: markdownLanguage }),
         autocompletion({ override: [emojiCompletion], icons: false }),
         syntaxHighlighting(style),
         livePreview,
+        mathPreview,
         tables,
         frontmatterField,
         theme,

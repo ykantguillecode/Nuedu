@@ -20,6 +20,15 @@ struct Vault(Mutex<Option<PathBuf>>);
 
 
 #[derive(Serialize)]
+struct SearchResult {
+    path: String,
+    name: String,
+    is_dir: bool,
+    excerpt: String,
+    tags: Vec<String>,
+}
+
+#[derive(Serialize)]
 struct Node {
     name: String,
     path: String,
@@ -65,7 +74,7 @@ pub fn run() {
         .manage(Vault::default())
         .manage(FsWatch::default())
         .invoke_handler(tauri::generate_handler![
-            set_vault, vault_tree, read_note, write_note, create_dir, create_note, import_pdf, export_note, meta_read, 
+            set_vault, vault_tree, search_vault, read_note, write_note, create_dir, create_note, import_pdf, export_note, meta_read,
             meta_write, last_vault_get, last_vault_set, watch_vault, rename_entry, delete_entry, move_entry, import_md, import_pdfs
         ])
         .run(tauri::generate_context!())
@@ -116,9 +125,10 @@ fn meta_path(v: &State<Vault>, dir: &str, name: &str) -> Result<PathBuf, String>
         return Err("Nombre de metadatos no válido".into());
     }
     let dir = resolve(v, dir)?;
-    let legacy = dir.join(".rsmd");
-    let current = dir.join(".orbitrs");
-    if legacy.is_dir() {
+    let current = dir.join(".nuedu");
+    for legacy_name in [".orbitrs", ".rsmd"] {
+        let legacy = dir.join(legacy_name);
+        if !legacy.is_dir() { continue; }
         if !current.exists() {
             fs::rename(&legacy, &current).map_err(|e| e.to_string())?;
         } else if let Ok(entries) = fs::read_dir(&legacy) {
@@ -153,9 +163,12 @@ fn session_file(app: &AppHandle) -> Result<PathBuf, String> {
     let current = dir.join("session.json");
     if !current.exists() {
         if let Some(parent) = dir.parent() {
-            let legacy = parent.join("com.guille.rsmd").join("session.json");
-            if legacy.is_file() {
-                let _ = fs::copy(legacy, &current);
+            for legacy_name in ["com.guille.orbitrs", "com.guille.rsmd"] {
+                let legacy = parent.join(legacy_name).join("session.json");
+                if legacy.is_file() {
+                    let _ = fs::copy(legacy, &current);
+                    break;
+                }
             }
         }
     }
@@ -188,6 +201,84 @@ fn valid_name(name: &str) -> Result<(), String> {
 #[tauri::command]
 fn vault_tree(v: State<Vault>) -> Result<Vec<Node>, String> {
     build(&root(&v)?)
+}
+
+fn note_tags(text: &str) -> Vec<String> {
+    let mut tags = Vec::new();
+    let mut in_frontmatter = false;
+    let mut in_tag_list = false;
+    for (index, line) in text.lines().enumerate() {
+        if index == 0 && line.trim() == "---" {
+            in_frontmatter = true;
+            continue;
+        }
+        if in_frontmatter && line.trim() == "---" { break; }
+        if !in_frontmatter { break; }
+        if let Some(value) = line.trim().strip_prefix("etiquetas:") {
+            let value = value.trim();
+            if value.starts_with('[') {
+                tags.extend(value.trim_start_matches('[').trim_end_matches(']').split(',').map(|s| s.trim().trim_matches('\"').trim_matches('\'').to_string()).filter(|s| !s.is_empty()));
+            } else if !value.is_empty() {
+                tags.extend(value.split(',').map(|s| s.trim().trim_matches('\"').trim_matches('\'').to_string()).filter(|s| !s.is_empty()));
+            } else {
+                in_tag_list = true;
+            }
+        } else if in_tag_list {
+            if let Some(tag) = line.trim().strip_prefix("- ") {
+                let tag = tag.trim().trim_matches('\"').trim_matches('\'').to_string();
+                if !tag.is_empty() { tags.push(tag); }
+            } else if !line.trim().is_empty() {
+                in_tag_list = false;
+            }
+        }
+    }
+    tags.sort_by_key(|tag| tag.to_lowercase());
+    tags.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    tags
+}
+
+fn collect_search_results(dir: &Path, query: &str, results: &mut Vec<SearchResult>) -> Result<(), String> {
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())?.filter_map(Result::ok) {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') { continue; }
+        if path.is_dir() {
+            collect_search_results(&path, query, results)?;
+        } else if path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("md")) {
+            let content = fs::read_to_string(&path).unwrap_or_default();
+            let matching_line = if query.is_empty() {
+                None
+            } else {
+                content.lines().find(|line| line.to_lowercase().contains(query))
+            };
+            if query.is_empty() || matching_line.is_some() || name.to_lowercase().contains(query) {
+                let excerpt = matching_line.map(|line| {
+                    let line = line.trim();
+                    if line.chars().count() > 180 { format!("{}…", line.chars().take(180).collect::<String>()) } else { line.to_string() }
+                }).unwrap_or_default();
+                results.push(SearchResult {
+                    path: path.to_string_lossy().into(),
+                    name: name.trim_end_matches(".md").to_string(),
+                    is_dir: false,
+                    excerpt,
+                    tags: note_tags(&content),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn search_vault(query: String, v: State<'_, Vault>) -> Result<Vec<SearchResult>, String> {
+    let root = root(&v)?;
+    let query = query.trim().to_lowercase();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut results = Vec::new();
+        collect_search_results(&root, &query, &mut results)?;
+        results.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+        Ok(results)
+    }).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -558,7 +649,8 @@ fn read_icon(p: &Path) -> Option<String> {
 }
 
 fn read_dir_icon(p: &Path) -> Option<String> {
-    let s = fs::read_to_string(p.join(".orbitrs").join("icon.txt"))
+    let s = fs::read_to_string(p.join(".nuedu").join("icon.txt"))
+        .or_else(|_| fs::read_to_string(p.join(".orbitrs").join("icon.txt")))
         .or_else(|_| fs::read_to_string(p.join(".rsmd").join("icon.txt")))
         .ok()?;
     let t = s.trim();
