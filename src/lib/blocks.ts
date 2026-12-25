@@ -1,0 +1,214 @@
+// Bloques renderizados del editor: tablas, fórmulas, imágenes y gráficas ```grafica.
+// Los bloques solo se recalculan al cambiar documento o árbol; mover el cursor solo
+// rehace las decoraciones si cambia qué bloque está revelado.
+import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
+import { StateField, type EditorState, type Range } from "@codemirror/state";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { COLS_RE, TableWidget, editorEnv, tableTheme } from "./tables";
+import { MathWidget, findMath } from "./mathPreview";
+import { fmEnd } from "./fmfield";
+import { chartSvg } from "./chart";
+import { api } from "./api";
+
+type Block = { from: number; to: number; deco: Decoration; byLine: boolean };
+
+/** Al hacer clic, coloca el cursor en el bloque para mostrar su Markdown. */
+function revealOnClick(view: EditorView, dom: HTMLElement, offset = 0) {
+  dom.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    view.dispatch({ selection: { anchor: view.posAtDOM(dom) + offset }, scrollIntoView: true });
+    view.focus();
+  });
+}
+
+class ImageWidget extends WidgetType {
+  constructor(readonly src: string, readonly alt: string, readonly width: number, readonly note: string) { super(); }
+  eq(o: ImageWidget) { return o.src === this.src && o.alt === this.alt && o.width === this.width && o.note === this.note; }
+  toDOM(view: EditorView) {
+    const wrap = document.createElement("span");
+    wrap.className = "cm-img";
+    const img = document.createElement("img");
+    img.alt = this.alt;
+    if (this.width) img.width = this.width;
+    img.onload = () => view.requestMeasure();
+    img.onerror = () => {
+      wrap.classList.add("cm-img-error");
+      wrap.textContent = `No se puede mostrar la imagen: ${this.src}`;
+      view.requestMeasure();
+    };
+    img.src = view.state.facet(editorEnv).image(this.src);
+    wrap.append(img);
+    revealOnClick(view, wrap);
+    return wrap;
+  }
+  ignoreEvent() { return true; }
+}
+
+class ChartWidget extends WidgetType {
+  constructor(readonly src: string, readonly codeAt: number) { super(); }
+  eq(o: ChartWidget) { return o.src === this.src && o.codeAt === this.codeAt; }
+  get estimatedHeight() { return 340; }
+  toDOM(view: EditorView) {
+    const d = document.createElement("div");
+    d.className = "cm-chart";
+    try {
+      d.innerHTML = chartSvg(this.src, true); // chartSvg escapa el texto
+    } catch (e) {
+      d.classList.add("cm-chart-error");
+      d.textContent = `Gráfica no válida: ${e instanceof Error ? e.message : e}`;
+    }
+    revealOnClick(view, d, this.codeAt);
+    return d;
+  }
+  ignoreEvent() { return true; }
+}
+
+function scan(state: EditorState, budget: number): Block[] {
+  const { doc } = state;
+  const note = state.facet(editorEnv).path();
+  const bodyStart = fmEnd(state);
+  const out: Block[] = [];
+  const skip: { from: number; to: number }[] = []; // código y tablas: sin fórmulas
+  const block = (from: number, to: number, widget: WidgetType) =>
+    out.push({ from, to, deco: Decoration.replace({ widget, block: true }), byLine: false });
+
+  const tree = (budget ? ensureSyntaxTree(state, doc.length, budget) : null) ?? syntaxTree(state);
+  tree.iterate({
+    enter(node) {
+      const name = node.name;
+      if (name === "Table") {
+        skip.push({ from: node.from, to: node.to });
+        const line = doc.lineAt(node.from);
+        if (line.from !== node.from) return false;
+        let from = node.from;
+        if (line.number > 1) {
+          const prev = doc.line(line.number - 1);
+          if (COLS_RE.test(prev.text)) from = prev.from;
+        }
+        block(from, node.to, new TableWidget(state.sliceDoc(from, node.to)));
+        return false;
+      }
+      if (name === "FencedCode") {
+        skip.push({ from: node.from, to: node.to });
+        const info = node.node.getChild("CodeInfo");
+        // Sin cerrar no se dibuja: aún se está escribiendo
+        if (!info || state.sliceDoc(info.from, info.to).trim() !== "grafica" || node.node.getChildren("CodeMark").length < 2) return false;
+        const line = doc.lineAt(node.from);
+        if (state.sliceDoc(line.from, node.from).trim()) return false;
+        const code = node.node.getChildren("CodeText").map((c) => state.sliceDoc(c.from, c.to)).join("\n");
+        const to = doc.lineAt(node.to).to;
+        block(line.from, to, new ChartWidget(code, Math.min(line.length + 1, to - line.from)));
+        return false;
+      }
+      if (name === "InlineCode" || name === "CodeBlock") {
+        skip.push({ from: node.from, to: node.to });
+        return false;
+      }
+      if (name === "Image") {
+        const url = node.node.getChild("URL");
+        if (!url) return false;
+        const text = state.sliceDoc(node.from, node.to);
+        const alt = text.slice(2, text.indexOf("]"));
+        const size = /^(.*)\|(\d+)$/.exec(alt);
+        const src = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "");
+        const widget = new ImageWidget(src, size ? size[1] : alt, size ? Number(size[2]) : 0, note);
+        out.push({ from: node.from, to: node.to, deco: Decoration.replace({ widget }), byLine: true });
+        return false;
+      }
+    },
+  });
+
+  if (bodyStart < doc.length) {
+    const first = doc.lineAt(bodyStart);
+    const overlaps = (from: number, to: number) => skip.some((r) => from < r.to && to > r.from);
+    for (const f of findMath(doc.iterLines(first.number), first.from, overlaps)) {
+      const deco = Decoration.replace({ widget: new MathWidget(f.tex, f.display), block: f.display });
+      out.push({ from: f.from, to: f.to, deco, byLine: true });
+    }
+  }
+  return out.filter((b) => b.from >= bodyStart);
+}
+
+/** Índices de los bloques que la selección obliga a mostrar como Markdown. */
+function revealed(state: EditorState, blocks: Block[]): string {
+  const ranges = state.selection.ranges.map((r) => {
+    const a = state.doc.lineAt(r.from), z = state.doc.lineAt(r.to);
+    // Selección grande (p. ej. Ctrl+A): solo cuenta el cursor
+    const big = z.number - a.number > 50;
+    const from = big ? r.head : r.from, to = big ? r.head : r.to;
+    return { from, to, lineFrom: state.doc.lineAt(from).from, lineTo: state.doc.lineAt(to).to };
+  });
+  const out: number[] = [];
+  blocks.forEach((b, i) => {
+    if (ranges.some((r) => (b.byLine ? r.lineFrom <= b.to && r.lineTo >= b.from : r.from <= b.to && r.to >= b.from))) out.push(i);
+  });
+  return out.join(",");
+}
+
+type Value = { blocks: Block[]; key: string; deco: DecorationSet };
+
+function decorate(blocks: Block[], key: string): Value {
+  const hidden = new Set(key ? key.split(",").map(Number) : []);
+  const ranges: Range<Decoration>[] = [];
+  blocks.forEach((b, i) => { if (!hidden.has(i)) ranges.push(b.deco.range(b.from, b.to)); });
+  return { blocks, key, deco: Decoration.set(ranges, true) };
+}
+
+function build(state: EditorState, budget = 0): Value {
+  const found = scan(state, budget);
+  return decorate(found, revealed(state, found));
+}
+
+const field = StateField.define<Value>({
+  create: (state) => build(state, 50),
+  update(value, tr) {
+    if (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState)) return build(tr.state);
+    if (!tr.selection) return value;
+    const key = revealed(tr.state, value.blocks);
+    return key === value.key ? value : decorate(value.blocks, key);
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
+});
+
+/** Inserta imágenes (rutas relativas a la nota) en el cursor, cada una en su línea. */
+export function insertImages(view: EditorView, paths: string[]) {
+  if (!paths.length) return;
+  const pos = view.state.selection.main.from;
+  const prefix = pos > view.state.doc.lineAt(pos).from ? "\n" : "";
+  const md = paths.map((p) => `![](${p.replace(/[%\s()<>]/g, (c) => encodeURIComponent(c).replace("(", "%28").replace(")", "%29"))})\n`);
+  view.dispatch(view.state.replaceSelection(prefix + md.join("")), { scrollIntoView: true });
+}
+
+async function saveImages(view: EditorView, files: File[], report: (message: string) => void) {
+  const path = view.state.facet(editorEnv).path;
+  const note = path();
+  try {
+    const saved: string[] = [];
+    for (const file of files) {
+      saved.push(await api.saveAttachment(note, file.name || "imagen.png", new Uint8Array(await file.arrayBuffer())));
+    }
+    // La nota pudo cambiar mientras se guardaba
+    if (view.dom.isConnected && view.state.facet(editorEnv).path() === note) insertImages(view, saved);
+    else report("Imagen guardada en adjuntos/, sin insertar: cambiaste de nota");
+  } catch (e) {
+    report(`No se pudo guardar la imagen: ${e}`);
+  }
+}
+
+export function blocks(report: (message: string) => void) {
+  return [
+    field,
+    tableTheme,
+    EditorView.domEventHandlers({
+      // Soltar archivos del sistema lo gestiona Tauri (no llega como evento DOM)
+      paste(event, view) {
+        const data = event.clipboardData;
+        const files = [...(data?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+        if (!files.length || data?.getData("text/plain")) return false;
+        event.preventDefault();
+        void saveImages(view, files, report);
+        return true;
+      },
+    }),
+  ];
+}

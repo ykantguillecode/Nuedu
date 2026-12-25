@@ -1,0 +1,83 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { compileModule } from "svelte/compiler";
+
+// Compila las runas y sustituye la API de Tauri por `globalThis.fakeApi`.
+registerHooks({
+  resolve(spec, context, next) {
+    if (spec === "./api") return { url: "data:text/javascript,export const api = globalThis.fakeApi;", shortCircuit: true };
+    if (context.parentURL?.includes("/src/lib/") && /^\.\/[\w.]+$/.test(spec) && !/\.(ts|js)$/.test(spec)) {
+      return next(spec + ".ts", context);
+    }
+    return next(spec, context);
+  },
+  load(url, context, next) {
+    if (!url.endsWith(".svelte.ts")) return next(url, context);
+    const js = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext },
+    }).outputText;
+    return { format: "module", shortCircuit: true, source: compileModule(js, { generate: "client" }).js.code };
+  },
+});
+
+const files = new Map();
+let failWrite = false;
+globalThis.fakeApi = {
+  read: async (p) => { if (!files.has(p)) throw new Error("no existe"); return files.get(p); },
+  write: async (p, c) => { if (failWrite) throw new Error("disco lleno"); files.set(p, c); },
+  createNote: async (dir, name) => {
+    const p = `${dir}/${name}.md`;
+    if (files.has(p)) throw "Ya existe";
+    files.set(p, "");
+    return p;
+  },
+  tree: async () => [],
+  subjectsGet: async () => [],
+};
+
+const { ws } = await import("./workspace.svelte.ts");
+
+test("conflicto externo y guardado fallido", async () => {
+  ws.vaultRoot = "/v";
+  files.set("/v/a.md", "# a\n");
+  await ws.open("/v/a.md");
+  const id = ws.activeId;
+  ws.setContent(id, "# a\nmío\n");
+  files.set("/v/a.md", "# a\nde fuera\n");
+  assert.equal(await ws.saveNow(id), true);
+  assert.equal(files.get("/v/a.md"), "# a\nmío\n");
+  assert.equal(files.get("/v/a (conflicto).md"), "# a\nde fuera\n");
+
+  failWrite = true;
+  ws.setContent(id, "# a\nmás\n");
+  assert.equal(await ws.saveNow(id), false);
+  assert.equal(await ws.flush(), false);
+  const closing = ws.close(id);
+  await new Promise((r) => setTimeout(r));
+  ws.answer(false);
+  await closing;
+  assert.equal(ws.tabs.length, 1);
+  failWrite = false;
+  await ws.close(id);
+  assert.equal(ws.tabs.length, 0);
+  assert.equal(files.get("/v/a.md"), "# a\nmás\n");
+});
+
+test("el título solo sigue al nombre si coincidían al abrir", async () => {
+  files.set("/v/apuntes.md", "# Otro título\n");
+  await ws.open("/v/apuntes.md");
+  assert.equal(ws.active.sync, false);
+  await ws.close(ws.activeId);
+});
+
+test("asignar nota edita el frontmatter", async () => {
+  ws.subjects = [{ id: "s", nombre: "Física", alias: [], carpeta: null, parciales: [{ id: "p", nombre: "P1", carpeta: null }] }];
+  files.set("/v/n.md", "texto\n");
+  await ws.editNote("/v/n.md", [["asignatura", "Física"], ["parcial", "P1"]]);
+  assert.equal(files.get("/v/n.md"), "---\nasignatura: Física\nparcial: P1\n---\ntexto\n");
+  await ws.assignNote("/v/n.md", null, null);
+  assert.match(files.get("/v/n.md"), /asignatura: ninguna\nparcial: ninguno/);
+});

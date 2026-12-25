@@ -1,8 +1,12 @@
-import { marked } from "marked";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { Marked } from "marked";
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, PDFHexString, StandardFonts, rgb } from "pdf-lib";
+import { chartSvg } from "./chart";
+import { loadImage, parseAlt, toBase64 } from "./exportHtml";
 import { splitFm } from "./frontmatter";
+import { mathMarked, texToPng, type MathImage } from "./mathPng";
 
-export type PdfNote = { title: string; icon: string; content: string; group?: string };
+/** `path`: ruta de la nota, para resolver sus imágenes relativas. */
+export type PdfNote = { title: string; icon: string; content: string; group?: string; path?: string };
 export type PdfOptions = { coverTitle?: string };
 
 // A4 en puntos (595.28 x 841.89), márgenes de unos 2 cm
@@ -23,13 +27,6 @@ const FONT_FILES = {
 // ---------- pdfmake y fuentes ----------
 let pdfMakeP: Promise<any> | null = null;
 
-function toBase64(buf: ArrayBuffer): string {
-  const bytes = new Uint8Array(buf);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-
 function loadPdfMake(): Promise<any> {
   pdfMakeP ??= (async () => {
     const mod: any = await import("pdfmake/build/pdfmake");
@@ -49,7 +46,34 @@ function loadPdfMake(): Promise<any> {
 }
 
 // ---------- texto ----------
-type St = { bold?: boolean; italics?: boolean; decoration?: string; color?: string; background?: string; link?: string };
+type St = { bold?: boolean; italics?: boolean; decoration?: string; color?: string; background?: string; link?: string; fontSize?: number };
+type Img = { image: string; width: number; height: number };
+
+const md = new Marked(mathMarked);
+
+// pdfmake no admite imágenes dentro de una línea: se reserva el hueco con dos NBSP enlazados a
+// "nuedu-math:N" y drawMath() pinta el PNG encima con pdf-lib y borra el enlace.
+const NBSP_EM = 0.28125; // avance del NBSP en Inter Regular
+const ASCENDER_EM = 0.96875;
+type Slot = MathImage & { size: number };
+
+function mathRun(m: MathImage, textSize: number, slots: Slot[]) {
+  const k = Math.min(textSize / 11, CONTENT_W / m.width);
+  const s = { url: m.url, width: m.width * k, ascent: m.ascent * k, depth: m.depth * k };
+  // Las fórmulas altas agrandan el hueco para que la línea no se monte sobre las vecinas
+  const size = Math.max(textSize, s.ascent / 1.15, s.depth / 0.55);
+  slots.push({ ...s, size });
+  return {
+    text: "\u00a0\u00a0",
+    fontSize: size,
+    characterSpacing: s.width - 2 * NBSP_EM * size,
+    link: `nuedu-math:${slots.length - 1}`,
+    bold: false,
+    italics: false,
+    preserveLeadingSpaces: true,
+    preserveTrailingSpaces: true,
+  };
+}
 
 const strip = (s: string) => s.replace(EMOJI, "");
 const unesc = (s: string) =>
@@ -57,30 +81,59 @@ const unesc = (s: string) =>
 const clean = (s: string) => strip(unesc(s));
 const run = (text: string, st: St) => ({ text: clean(text), ...st });
 
-function inlineRuns(tokens: any[] | undefined, st: St = {}): any[] {
+type Ctx = { cols: number[] | null; slots: Slot[] };
+
+function inlineRuns(tokens: any[] | undefined, slots: Slot[], st: St = {}): any[] {
   const out: any[] = [];
   for (const t of tokens ?? []) {
     switch (t.type) {
-      case "strong": out.push(...inlineRuns(t.tokens, { ...st, bold: true })); break;
-      case "em": out.push(...inlineRuns(t.tokens, { ...st, italics: true })); break;
-      case "del": out.push(...inlineRuns(t.tokens, { ...st, decoration: "lineThrough" })); break;
+      case "strong": out.push(...inlineRuns(t.tokens, slots, { ...st, bold: true })); break;
+      case "em": out.push(...inlineRuns(t.tokens, slots, { ...st, italics: true })); break;
+      case "del": out.push(...inlineRuns(t.tokens, slots, { ...st, decoration: "lineThrough" })); break;
       case "link":
-        out.push(...inlineRuns(t.tokens, { ...st, link: t.href, color: "#1a56c4", decoration: "underline" }));
+        out.push(...inlineRuns(t.tokens, slots, { ...st, link: t.href, color: "#1a56c4", decoration: "underline" }));
         break;
       case "codespan": out.push(run(t.text, { ...st, background: "#eceff3" })); break;
       case "br": out.push({ text: "\n" }); break;
       case "image":
-        out.push(run(`[imagen${t.text ? ": " + t.text : ""}]`, { ...st, italics: true, color: "#8b8b8b" }));
+        // Solo llega aquí si no se pudo cargar o va dentro de otro formato (ver flow)
+        out.push(run(`[imagen${t.text ? ": " + parseAlt(t.text).alt : ""}]`, { ...st, italics: true, color: "#8b8b8b" }));
+        break;
+      case "checkbox": break; // la marca la pone la lista
+      case "math":
+        if (t.png) out.push(mathRun(t.png, st.fontSize ?? 11, slots));
+        else out.push(run(t.raw, st));
         break;
       case "html":
         if (/^<br\s*\/?>$/i.test(String(t.raw ?? "").trim())) out.push({ text: "\n" });
         break;
       default:
-        if (t.tokens) out.push(...inlineRuns(t.tokens, st));
+        if (t.tokens) out.push(...inlineRuns(t.tokens, slots, st));
         else out.push(run(t.text ?? t.raw ?? "", st));
     }
   }
   return out;
+}
+
+// Texto con imágenes: se parte el párrafo (o la celda) en trozos apilados
+function flow(tokens: any[], slots: Slot[], st: St = {}): any {
+  const parts: any[] = [];
+  let pending: any[] = [];
+  const flush = () => {
+    const runs = inlineRuns(pending, slots, st);
+    if (runs.some((r) => r.link || r.text.trim())) parts.push({ text: runs });
+    pending = [];
+  };
+  for (const t of tokens) {
+    if (t.type === "image" && t.img) { flush(); parts.push({ ...(t.img as Img) }); }
+    else pending.push(t);
+  }
+  if (!parts.length) {
+    const runs = inlineRuns(pending, slots, st);
+    return { text: runs.length ? runs : " " };
+  }
+  flush();
+  return parts.length === 1 ? parts[0] : { stack: parts };
 }
 
 // ---------- bloques ----------
@@ -118,15 +171,22 @@ const codeLayout = {
   fillColor: () => "#f3f4f6",
 };
 
-function tableNode(t: any, cols: number[] | null) {
+function tableNode(t: any, cols: number[] | null, slots: Slot[]) {
   const n = t.header.length;
+  // Las imágenes de una celda no pueden pasar del ancho aproximado de su columna
+  const fit = (c: any) => {
+    for (const x of c.tokens) {
+      if (x.img) x.img = scaleTo(x.img, Math.max(24, CONTENT_W / n - 14));
+    }
+    return c.tokens;
+  };
   const head = t.header.map((c: any) => ({
-    text: inlineRuns(c.tokens, { bold: true }),
+    ...flow(fit(c), slots, { bold: true }),
     fillColor: "#eef1f5",
     alignment: c.align ?? undefined,
   }));
   const rows = t.rows.map((r: any[]) =>
-    r.map((c: any) => ({ text: inlineRuns(c.tokens), alignment: c.align ?? undefined }))
+    r.map((c: any) => ({ ...flow(fit(c), slots), alignment: c.align ?? undefined }))
   );
   let weights: number[];
   if (cols && cols.length === n) weights = cols;
@@ -149,7 +209,7 @@ function tableNode(t: any, cols: number[] | null) {
   };
 }
 
-function blocks(tokens: any[], st: { cols: number[] | null }): Item[] {
+function blocks(tokens: any[], st: Ctx): Item[] {
   const out: Item[] = [];
   const mk = (kind: Item["kind"], node: any, size: number, level?: number) => out.push({ node, kind, size, level });
 
@@ -176,7 +236,7 @@ function blocks(tokens: any[], st: { cols: number[] | null }): Item[] {
         const d = Math.min(6, t.depth);
         mk(
           "heading",
-          { text: inlineRuns(t.tokens, { bold: true }), fontSize: H_SIZE[d], color: "#111827", margin: [0, H_TOP[d], 0, 5] },
+          { text: inlineRuns(t.tokens, st.slots, { bold: true, fontSize: H_SIZE[d] }), fontSize: H_SIZE[d], color: "#111827", margin: [0, H_TOP[d], 0, 5] },
           0,
           d
         );
@@ -185,14 +245,16 @@ function blocks(tokens: any[], st: { cols: number[] | null }): Item[] {
 
       case "paragraph":
       case "text": {
-        const runs = inlineRuns(t.tokens ?? [{ type: "text", text: t.text }]);
-        mk("block", { text: runs.length ? runs : " ", margin: [0, 0, 0, 7] }, String(t.raw ?? "").length);
+        const toks = t.tokens ?? [{ type: "text", text: t.text }];
+        // Una imagen ocupa mucho: el párrafo no cuenta como "corto" para ir pegado al título
+        const size = toks.some((x: any) => x.img) ? Infinity : String(t.raw ?? "").length;
+        mk("block", { ...flow(toks, st.slots), margin: [0, 0, 0, 7] }, size);
         break;
       }
 
       case "list": {
         const items = t.items.map((it: any) => {
-          const inner = blocks(it.tokens, { cols: null }).map((i) => i.node);
+          const inner = blocks(it.tokens, { cols: null, slots: st.slots }).map((i) => i.node);
           if (it.task) {
             const mark = it.checked ? "[x] " : "[ ] ";
             const f = inner[0];
@@ -208,7 +270,27 @@ function blocks(tokens: any[], st: { cols: number[] | null }): Item[] {
         break;
       }
 
+      case "mathBlock": {
+        if (!t.png) { mk("block", { text: clean(t.raw).trim(), margin: [0, 0, 0, 7] }, t.raw.length); break; }
+        const m: MathImage = t.png;
+        const img = scaleTo({ image: m.url, width: m.width, height: m.ascent + m.depth }, CONTENT_W);
+        mk("block", { ...img, alignment: "center", margin: [0, 3, 0, 10] }, 0);
+        break;
+      }
+
       case "code": {
+        if (t.lang === "grafica") {
+          try {
+            const width = Math.min(CONTENT_W, 450);
+            // chartSvg es 600x320
+            // pdfmake no carga la fuente del texto SVG y usa la última dibujada: el espacio fija Inter Regular
+            const svg = { svg: chartSvg(t.text, false), width, alignment: "center" };
+            mk("block", { stack: [{ text: " ", fontSize: 1 }, svg], unbreakable: true, margin: [0, 4, 0, 10] }, 0);
+            break;
+          } catch (e) {
+            mk("block", { text: `Gráfica no válida: ${(e as Error).message}`, italics: true, color: "#8b8b8b", margin: [0, 0, 0, 4] }, 0);
+          }
+        }
         const lines = String(t.text).split("\n");
         mk(
           "block",
@@ -227,7 +309,7 @@ function blocks(tokens: any[], st: { cols: number[] | null }): Item[] {
       }
 
       case "blockquote": {
-        const inner = blocks(t.tokens, { cols: null }).map((i) => [{ ...i.node, color: "#4b5563" }]);
+        const inner = blocks(t.tokens, { cols: null, slots: st.slots }).map((i) => [{ ...i.node, color: "#4b5563" }]);
         mk(
           "block",
           { table: { dontBreakRows: true, widths: ["*"], body: inner.length ? inner : [[{ text: " " }]] }, layout: quoteLayout, margin: [0, 2, 0, 9] },
@@ -245,7 +327,7 @@ function blocks(tokens: any[], st: { cols: number[] | null }): Item[] {
         break;
 
       case "table":
-        mk("table", tableNode(t, cols), 0);
+        mk("table", tableNode(t, cols, st.slots), 0);
         break;
 
       default:
@@ -286,6 +368,78 @@ function pageBreakBefore(node: any, a: any, _b?: any, c?: any): boolean {
   return !hasBody && previous.length > 0;
 }
 
+// ---------- recursos ----------
+function scaleTo(img: Img, maxW: number, maxH = 680): Img {
+  const k = Math.min(1, maxW / img.width, maxH / img.height);
+  return { image: img.image, width: img.width * k, height: img.height * k };
+}
+
+/** pdfmake solo entiende PNG y JPEG; el resto (svg, webp, gif) pasa por un canvas. */
+async function pdfImage(src: string, notePath: string, px: number | null): Promise<Img | null> {
+  let url = await loadImage(src, notePath);
+  if (!url) return null;
+  try {
+    const el = new Image();
+    el.src = url;
+    await el.decode();
+    const w = el.naturalWidth || 300, h = el.naturalHeight || 150;
+    if (!/^data:image\/(png|jpe?g)[;,]/.test(url)) {
+      const c = document.createElement("canvas");
+      const k = url.startsWith("data:image/svg") ? 3 : 1;
+      c.width = w * k;
+      c.height = h * k;
+      c.getContext("2d")!.drawImage(el, 0, 0, c.width, c.height);
+      url = c.toDataURL("image/png");
+    }
+    const width = (px ?? w) * 0.75; // px CSS -> puntos
+    return scaleTo({ image: url, width, height: (width * h) / w }, CONTENT_W);
+  } catch {
+    return null; // formato ilegible o imagen remota sin CORS
+  }
+}
+
+/** Deja en cada token de imagen o fórmula su recurso ya rasterizado. */
+async function prepare(tokens: any[], notePath: string) {
+  const found: any[] = [];
+  md.walkTokens(tokens, (t: any) => {
+    if (t.type === "image" || t.type === "math" || t.type === "mathBlock") found.push(t);
+  });
+  for (const t of found) {
+    if (t.type === "image") {
+      t.img = await pdfImage(t.href, notePath, parseAlt(t.text).width);
+    } else {
+      try {
+        t.png = await texToPng(t.tex, t.type === "mathBlock");
+      } catch (e) {
+        console.warn("No se pudo dibujar la fórmula", t.tex, e); // queda como texto
+      }
+    }
+  }
+}
+
+async function drawMath(doc: PDFDocument, slots: Slot[]) {
+  if (!slots.length) return;
+  for (const page of doc.getPages()) {
+    const annots = page.node.lookupMaybe(PDFName.of("Annots"), PDFArray);
+    if (!annots) continue;
+    for (const ref of annots.asArray()) {
+      const annot = doc.context.lookup(ref, PDFDict);
+      const uri = annot.lookupMaybe(PDFName.of("A"), PDFDict)?.lookup(PDFName.of("URI"));
+      if (!(uri instanceof PDFString || uri instanceof PDFHexString)) continue;
+      const m = /^nuedu-math:(\d+)$/.exec(uri.decodeText());
+      const slot = m && slots[Number(m[1])];
+      if (!slot) continue;
+      const rect = annot.lookup(PDFName.of("Rect"), PDFArray);
+      const [x1, y1, , y2] = [0, 1, 2, 3].map((i) => rect.lookup(i, PDFNumber).asNumber());
+      const baseline = Math.max(y1, y2) - ASCENDER_EM * slot.size;
+      page.drawImage(await doc.embedPng(slot.url), {
+        x: x1, y: baseline - slot.depth, width: slot.width, height: slot.ascent + slot.depth,
+      });
+      page.node.removeAnnot(ref as any);
+    }
+  }
+}
+
 // ---------- documentos ----------
 function emojiPng(icon: string): string | null {
   try {
@@ -309,11 +463,13 @@ const baseDoc = {
   defaultStyle: { font: "Inter", fontSize: 11, lineHeight: 1.35, color: "#1f2328" },
 };
 
-function noteDoc(n: PdfNote) {
+async function noteDoc(n: PdfNote, slots: Slot[]) {
   const png = n.icon ? emojiPng(n.icon) : null;
   const title = clean(n.title);
   const body = n.content.slice(splitFm(n.content).bodyStart);
-  const items = blocks(marked.lexer(body) as any[], { cols: null });
+  const tokens = md.lexer(body) as any[];
+  await prepare(tokens, n.path ?? "");
+  const items = blocks(tokens, { cols: null, slots });
   const content = items.length ? assemble(items) : [{ text: "(nota vacía)", italics: true, color: "#8b8b8b" }];
 
   const row: any[] = [];
@@ -362,7 +518,8 @@ export async function buildPdf(notes: PdfNote[], opts: PdfOptions = {}): Promise
   const pm = await loadPdfMake();
   const parts: Uint8Array[] = [];
   if (opts.coverTitle && notes.length > 1) parts.push(await render(pm, coverDoc(opts.coverTitle, notes)));
-  for (const n of notes) parts.push(await render(pm, noteDoc(n)));
+  const slots: Slot[] = [];
+  for (const n of notes) parts.push(await render(pm, await noteDoc(n, slots)));
 
   const out = await PDFDocument.create();
   for (const bytes of parts) {
@@ -370,6 +527,8 @@ export async function buildPdf(notes: PdfNote[], opts: PdfOptions = {}): Promise
     const pages = await out.copyPages(src, src.getPageIndices());
     pages.forEach((p) => out.addPage(p));
   }
+
+  await drawMath(out, slots);
 
   const font = await out.embedFont(StandardFonts.Helvetica);
   const all = out.getPages();

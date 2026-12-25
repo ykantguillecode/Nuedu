@@ -1,4 +1,5 @@
-import { api, type Node, type ImportResult } from "./api";
+import { save } from "@tauri-apps/plugin-dialog";
+import { api, type Node, type ImportResult, type Feature, type Parcial, type Subject, type VaultConfig } from "./api";
 import { external } from "./external";
 import { editFm, readProps, splitFm } from "./frontmatter";
 import type { EditorState } from "@codemirror/state";
@@ -7,7 +8,12 @@ import type { MenuItem } from "./menu";
 
 
 export type TabKind = "note" | "home";
-export type Tab = { id: number; path: string; name: string; content: string; dirty: boolean; kind: TabKind };
+// `saved`: último contenido conocido en disco. `sync`: el H1 sigue al nombre del archivo.
+// Las pestañas "home" tienen path `asignatura:<id>`.
+export type Tab = {
+  id: number; path: string; name: string; content: string; dirty: boolean; kind: TabKind;
+  saved: string; sync: boolean;
+};
 
 
 type SessionState = {
@@ -33,6 +39,8 @@ type Dialog = {
 // ---------- utilidades ----------
 const lastSeg = (p: string) => p.split("/").pop() ?? p;
 const stem = (p: string) => lastSeg(p).replace(/\.md$/, "");
+const HOME = "asignatura:";
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const H1 = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 
 
@@ -58,6 +66,14 @@ export function sanitizeName(s: string): string {
     .slice(0, 120);
 }
 
+
+const titleMatches = (md: string, path: string) => {
+  const title = titleOf(md);
+  return !!title && sanitizeName(title) === stem(path);
+};
+
+const noteTab = (id: number, path: string, content: string): Tab =>
+  ({ id, path, name: stem(path), content, dirty: false, kind: "note", saved: content, sync: titleMatches(content, path) });
 
 function replaceTitle(md: string, name: string) {
   const base = splitFm(md).bodyStart;
@@ -120,6 +136,19 @@ class Workspace {
   compact = false;
 
 
+  subjects = $state<Subject[]>([]);
+  config = $state<VaultConfig | null>(null);
+  /** true si la bóveda no tiene config.json: toca abrir el asistente. */
+  needsSetup = $state(false);
+
+  nodesByPath = $derived.by(() => {
+    const map = new Map<string, Node>();
+    const walk = (nodes: Node[]) => nodes.forEach((n) => { map.set(n.path, n); if (n.is_dir) walk(n.children); });
+    walk(this.tree);
+    return map;
+  });
+  notes = $derived.by(() => [...this.nodesByPath.values()].filter((n) => !n.is_dir));
+
   ready = false;
   nextId = 1;
   editorStates = new Map<number, EditorState>();
@@ -129,6 +158,10 @@ class Workspace {
   persistTimer: ReturnType<typeof setTimeout> | undefined;
   fsBusy: Promise<void> = Promise.resolve();
   favoriteSave: Promise<void> = Promise.resolve();
+  saveChains = new Map<number, Promise<boolean>>();
+  moving: Promise<unknown> = Promise.resolve();
+  subjectSave: Promise<unknown> = Promise.resolve();
+  subjectPending = 0;
 
 
   get active() { return this.tabs.find((t) => t.id === this.activeId) ?? null; }
@@ -138,6 +171,13 @@ class Workspace {
   byId(id: number) { return this.tabs.find((t) => t.id === id); }
   tabByPath(p: string) { return this.tabs.find((t) => t.path === p); }
 
+
+  /** Operaciones que cambian rutas: los guardados esperan a que terminen. */
+  async locked(fn: () => Promise<void>) {
+    const p = fn();
+    this.moving = p.catch(() => {});
+    await p;
+  }
 
   async run(fn: () => Promise<void>) {
     try { await fn(); } catch (e) { this.status = String(e); }
@@ -193,16 +233,30 @@ class Workspace {
 
 
   async enter(root: string) {
+    if (this.vaultRoot && !(await this.flush())) {
+      this.status = `No se cambia de carpeta: hay notas sin guardar. ${this.status}`;
+      return;
+    }
     this.ready = false;
     await this.run(async () => {
       await api.setVault(root);
-      await api.saveLastVault(root);
+      this.saveTimers.forEach(clearTimeout);
+      this.titleTimers.forEach(clearTimeout);
+      this.saveTimers.clear();
+      this.titleTimers.clear();
+      this.saveChains.clear();
       this.vaultRoot = root;
+      this.tree = [];
+      this.subjects = [];
+      this.config = null;
+      this.needsSetup = false;
       this.tabs = [];
       this.activeId = null;
       this.selectedDir = null;
       this.expanded = {};
       this.editorStates.clear();
+      await api.saveLastVault(root);
+      await this.loadConfig();
       await this.refresh();
       await this.loadFavorites();
       await this.restoreState();
@@ -220,23 +274,23 @@ class Workspace {
     for (const k of st.expanded ?? []) this.expanded[k] = true;
     this.selectedDir = st.selectedDir && findNode(this.tree, st.selectedDir) ? st.selectedDir : null;
     if (st.sideWidth) this.sideWidth = Math.min(520, Math.max(180, st.sideWidth));
-    this.showSide = !this.compact;
+    this.showSide = !this.compact && (st.showSide ?? true);
     if (!Object.keys(this.expanded).length) {
       for (const n of this.tree) if (n.is_dir) this.expanded[n.path] = true;
     }
     for (const t of st.tabs ?? []) {
       try {
         if (t.kind === "home") {
-          if (findNode(this.tree, t.path)) {
-            this.tabs.push({ id: this.nextId++, path: t.path, name: lastSeg(t.path), content: "", dirty: false, kind: "home" });
-          }
+          // Las sesiones antiguas guardaban la carpeta de la asignatura.
+          const subject = this.findSubject(t.path);
+          if (subject) this.tabs.push(this.homeTab(subject));
         } else {
-          const content = await api.read(t.path);
-          this.tabs.push({ id: this.nextId++, path: t.path, name: stem(t.path), content, dirty: false, kind: "note" });
+          this.tabs.push(noteTab(this.nextId++, t.path, await api.read(t.path)));
         }
       } catch { /* el archivo ya no existe */ }
     }
-    this.activeId = (this.tabs.find((t) => t.path === st.active) ?? this.tabs[0])?.id ?? null;
+    const active = this.tabs.find((t) => t.path === st.active || (t.kind === "home" && st.active === this.folderOf(t.path)));
+    this.activeId = (active ?? this.tabs[0])?.id ?? null;
   }
 
 
@@ -247,7 +301,7 @@ class Workspace {
       selectedDir: this.selectedDir,
       expanded: Object.keys(this.expanded).filter((k) => this.expanded[k]),
       sideWidth: this.sideWidth,
-      showSide: this.showSide,
+      showSide: this.compact || this.showSide,
     };
     return JSON.stringify(s);
   }
@@ -260,18 +314,65 @@ class Workspace {
   }
 
 
-  async flush() {
-    for (const t of this.tabs) await this.saveNow(t.id);
+  /** Guarda todo; false si alguna nota no se pudo guardar (no cerrar la ventana). */
+  async flush(): Promise<boolean> {
+    let ok = true;
+    for (const t of this.tabs) if (!(await this.saveAll(t.id))) ok = false;
+    await this.subjectSave;
     if (this.ready && this.vaultRoot) {
       clearTimeout(this.persistTimer);
       await api.metaWrite(".", "workspace.json", this.session()).catch(() => {});
     }
+    return ok;
   }
 
-
   // ---------- pestañas ----------
-  async refresh() { this.tree = await api.tree(); }
+  async refresh() {
+    const [tree] = await Promise.all([api.tree(), this.loadSubjects()]);
+    this.tree = tree;
+  }
 
+  async loadSubjects() {
+    if (this.subjectPending) return;
+    try {
+      const subjects = await api.subjectsGet();
+      if (this.subjectPending) return;
+      this.subjects = subjects;
+      for (const t of this.tabs) {
+        if (t.kind !== "home") continue;
+        const s = this.subjectById(t.path.slice(HOME.length));
+        if (s) t.name = s.nombre;
+      }
+    } catch (e) {
+      this.status = String(e);
+    }
+  }
+
+  async loadConfig() {
+    try {
+      this.config = await api.configGet();
+      this.needsSetup = this.config === null;
+    } catch (e) {
+      this.status = String(e);
+    }
+  }
+
+  async saveConfig(config: VaultConfig): Promise<boolean> {
+    try {
+      const plain = JSON.parse(JSON.stringify(config)) as VaultConfig;
+      await api.configSet(plain);
+      this.config = plain;
+      this.needsSetup = false;
+      return true;
+    } catch (e) {
+      this.status = String(e);
+      return false;
+    }
+  }
+
+  has(feature: Feature): boolean {
+    return this.config?.funciones[feature] ?? true;
+  }
 
   async loadFavorites() {
     if (!this.vaultRoot) return;
@@ -317,7 +418,8 @@ class Workspace {
       let t = this.tabByPath(path);
       if (!t) {
         const content = await api.read(path);
-        this.tabs.push({ id: this.nextId++, path, name: stem(path), content, dirty: false, kind: "note" });
+        // Otra llamada pudo abrirla mientras se leía.
+        if (!this.tabByPath(path)) this.tabs.push(noteTab(this.nextId++, path, content));
         t = this.tabByPath(path)!;
       }
       this.activeId = t.id;
@@ -325,17 +427,22 @@ class Workspace {
     });
   }
 
+  homeTab(s: Subject): Tab {
+    return { id: this.nextId++, path: HOME + s.id, name: s.nombre, content: "", saved: "", dirty: false, sync: false, kind: "home" };
+  }
 
-  openHome(path: string) {
-    let t = this.tabByPath(path);
+  /** Acepta id, `asignatura:<id>` o la carpeta (absoluta) asociada. */
+  openHome(ref: string) {
+    const s = this.findSubject(ref);
+    if (!s) { this.status = "Esa carpeta no es una asignatura"; return; }
+    let t = this.tabByPath(HOME + s.id);
     if (!t) {
-      this.tabs.push({ id: this.nextId++, path, name: lastSeg(path), content: "", dirty: false, kind: "home" });
-      t = this.tabByPath(path)!;
+      this.tabs.push(this.homeTab(s));
+      t = this.tabByPath(HOME + s.id)!;
     }
     this.activeId = t.id;
     if (this.compact) this.showSide = false;
   }
-
 
   setContent(id: number, text: string) {
     const tab = this.byId(id);
@@ -350,31 +457,85 @@ class Workspace {
   }
 
 
-  async saveNow(id: number) {
+  /** Guardados encadenados por pestaña; false si no se pudo escribir. */
+  saveNow(id: number): Promise<boolean> {
     clearTimeout(this.saveTimers.get(id));
     this.saveTimers.delete(id);
-    const tab = this.byId(id);
-    if (!tab || tab.kind !== "note" || !tab.dirty) return;
-    const snapshot = tab.content;
-    await this.run(async () => {
-      await api.write(tab.path, snapshot);
-      if (tab.content === snapshot) tab.dirty = false;
-      this.status = "Guardado";
-    });
+    const prev = this.saveChains.get(id) ?? Promise.resolve(true);
+    const next = prev.then(() => this.write(id));
+    this.saveChains.set(id, next);
+    return next;
   }
 
+  /** Guarda hasta que no queden cambios (se puede teclear durante una escritura). */
+  async saveAll(id: number): Promise<boolean> {
+    do {
+      if (!(await this.saveNow(id))) return false;
+    } while (this.byId(id)?.dirty);
+    return true;
+  }
+
+  async write(id: number): Promise<boolean> {
+    await this.moving;
+    const tab = this.byId(id);
+    if (!tab || tab.kind !== "note" || !tab.dirty) return true;
+    const snapshot = tab.content;
+    try {
+      const disk = await api.read(tab.path);
+      let conflict = "";
+      if (disk !== tab.saved && disk !== snapshot) {
+        conflict = await this.writeConflict(tab.path, disk);
+        tab.saved = disk;
+      }
+      await api.write(tab.path, snapshot);
+      tab.saved = snapshot;
+      if (tab.content === snapshot) tab.dirty = false;
+      this.status = conflict
+        ? `«${tab.name}» cambió fuera de Nuedu: la otra versión está en «${conflict}»`
+        : "Guardado";
+      if (conflict) await this.refresh().catch(() => {});
+      return true;
+    } catch (e) {
+      this.status = `No se pudo guardar «${tab.name}»: ${e}`;
+      return false;
+    }
+  }
+
+  async writeConflict(path: string, content: string): Promise<string> {
+    const dir = path.slice(0, path.lastIndexOf("/"));
+    for (let i = 1; ; i++) {
+      const name = `${stem(path)} (conflicto${i > 1 ? ` ${i}` : ""})`;
+      let copy: string;
+      try {
+        copy = await api.createNote(dir, name);
+      } catch (e) {
+        if (i < 50 && String(e).includes("Ya existe")) continue;
+        throw e;
+      }
+      await api.write(copy, content);
+      return lastSeg(copy);
+    }
+  }
 
   async close(id: number) {
-    await this.saveNow(id);
+    if (!(await this.saveAll(id))) {
+      const t = this.byId(id);
+      if (!t || !(await this.confirm(`No se pudo guardar «${t.name}». ¿Cerrar y perder los cambios?`, "Descartar cambios"))) return;
+    }
+    this.drop(id);
+  }
+
+  /** Quita la pestaña sin guardar. */
+  drop(id: number) {
     clearTimeout(this.saveTimers.get(id));
     clearTimeout(this.titleTimers.get(id));
+    this.saveChains.delete(id);
     const i = this.tabs.findIndex((t) => t.id === id);
     if (i < 0) return;
     this.tabs.splice(i, 1);
     this.editorStates.delete(id);
     if (this.activeId === id) this.activeId = this.tabs[Math.min(i, this.tabs.length - 1)]?.id ?? null;
   }
-
 
   async closeOthers(id: number) {
     for (const t of [...this.tabs]) if (t.id !== id) await this.close(t.id);
@@ -400,10 +561,19 @@ class Workspace {
     const re = (p: string) =>
       p === oldPath ? newPath : p.startsWith(oldPath + "/") ? newPath + p.slice(oldPath.length) : p;
     for (const t of this.tabs) {
+      if (t.kind === "home") {
+        // Sin subjects.json el id derivado es la carpeta y cambia con ella.
+        const id = t.path.slice(HOME.length);
+        if (this.subjectById(id) || !this.vaultRoot) continue;
+        const moved = re(`${this.vaultRoot}/${id}`).slice(this.vaultRoot.length + 1);
+        const s = this.subjectById(moved);
+        if (s) { t.path = HOME + s.id; t.name = s.nombre; }
+        continue;
+      }
       const np = re(t.path);
       if (np !== t.path) {
         t.path = np;
-        t.name = t.kind === "home" ? lastSeg(np) : stem(np);
+        t.name = stem(np);
       }
     }
     const ex: Record<string, boolean> = {};
@@ -417,24 +587,39 @@ class Workspace {
 
   async syncTitle(id: number) {
     const tab = this.byId(id);
-    if (!tab || tab.kind !== "note") return;
+    if (!tab || tab.kind !== "note" || !tab.sync) return;
     const title = titleOf(tab.content);
     if (!title) return;
     const want = sanitizeName(title);
     if (!want || want === stem(tab.path)) return;
     await this.run(async () => {
-      await this.saveNow(id);
-      const oldPath = tab.path;
-      const newPath = await api.rename(oldPath, want);
-      this.remap(oldPath, newPath);
-      await this.refresh();
+      if (!(await this.saveAll(id))) return;
+      await this.relocate(tab.path, () => api.rename(tab.path, want));
     });
   }
 
+  /** Renombra o mueve en disco y actualiza pestañas, favoritos y selección. */
+  async relocate(oldPath: string, op: () => Promise<string>): Promise<string> {
+    let newPath = oldPath;
+    await this.locked(async () => {
+      newPath = await op();
+      await this.refresh();
+      this.remap(oldPath, newPath);
+    });
+    return newPath;
+  }
+
+  async saveUnder(path: string): Promise<boolean> {
+    for (const t of this.tabs) {
+      if (t.kind === "note" && (t.path === path || t.path.startsWith(path + "/")) && !(await this.saveAll(t.id))) return false;
+    }
+    return true;
+  }
 
   applyTitle(tab: Tab, name: string) {
     const r = replaceTitle(tab.content, name);
     if (!r) return;
+    tab.sync = true;
     if (tab.id === this.activeId && this.view) {
       this.view.dispatch({ changes: { from: r.from, to: r.to, insert: r.text } });
     } else {
@@ -445,7 +630,6 @@ class Workspace {
     }
   }
 
-
   async renameEntry(n: Node) {
     const current = n.is_dir ? n.name : n.name.replace(/\.md$/, "");
     const raw = await this.ask(`Renombrar «${current}»`, "", current);
@@ -453,49 +637,34 @@ class Workspace {
     const name = sanitizeName(raw);
     if (!name || name === current) return;
     await this.run(async () => {
-      for (const t of this.tabs) {
-        if (t.kind === "note" && t.dirty && (t.path === n.path || t.path.startsWith(n.path + "/"))) {
-          await this.saveNow(t.id);
-        }
-      }
-      const newPath = await api.rename(n.path, name);
-      this.remap(n.path, newPath);
-      await this.refresh();
-      if (!n.is_dir) {
-        const t = this.tabByPath(newPath);
-        if (t) {
-          this.applyTitle(t, name);
-        } else {
-          const md = await api.read(newPath);
-          const r = replaceTitle(md, name);
-          if (r) await api.write(newPath, r.newDoc);
-        }
-      }
+      if (!(await this.saveUnder(n.path))) return;
+      const newPath = await this.relocate(n.path, () => api.rename(n.path, name));
+      if (n.is_dir) return;
+      const t = this.tabByPath(newPath);
+      const md = t ? t.content : await api.read(newPath);
+      // El H1 solo se reescribe si coincidía con el nombre anterior.
+      if (!titleMatches(md, n.path)) return;
+      if (t) return this.applyTitle(t, name);
+      const r = replaceTitle(md, name);
+      if (r) await api.write(newPath, r.newDoc);
     });
   }
-
 
   async deleteEntry(n: Node) {
     const label = n.is_dir ? n.name : n.name.replace(/\.md$/, "");
     const what = n.is_dir ? `la carpeta «${label}» y todo su contenido` : `la nota «${label}»`;
     if (!(await this.confirm(`¿Mover ${what} a la papelera?`, "Mover a la papelera"))) return;
     await this.run(async () => {
-      for (const t of [...this.tabs]) {
-        if (t.path === n.path || t.path.startsWith(n.path + "/")) {
-          t.dirty = false;
-          await this.close(t.id);
-        }
-      }
-      await api.remove(n.path);
-      this.favorites = this.favorites.filter((path) => path !== n.path && !path.startsWith(n.path + "/"));
+      const inside = (p: string) => p === n.path || p.startsWith(n.path + "/");
+      if (!(await this.saveUnder(n.path))) return;
+      await this.locked(() => api.remove(n.path));
+      for (const t of [...this.tabs]) if (inside(t.path)) this.drop(t.id);
+      this.favorites = this.favorites.filter((path) => !inside(path));
       await this.saveFavorites();
-      if (this.selectedDir && (this.selectedDir === n.path || this.selectedDir.startsWith(n.path + "/"))) {
-        this.selectedDir = null;
-      }
+      if (this.selectedDir && inside(this.selectedDir)) this.selectedDir = null;
       await this.refresh();
     });
   }
-
 
   // ---------- cambios hechos fuera de la app ----------
   onFsChange(paths: string[]) {
@@ -504,19 +673,26 @@ class Workspace {
 
 
   async handleFs(paths: string[]) {
+    await this.moving;
     if (!this.vaultRoot) return;
     await this.refresh().catch(() => {});
     for (const t of [...this.tabs]) {
       if (t.kind === "home") {
-        if (!findNode(this.tree, t.path)) await this.close(t.id);
+        if (!this.subjectById(t.path.slice(HOME.length))) this.drop(t.id);
         continue;
       }
       if (!paths.includes(t.path)) continue;
+      await this.saveChains.get(t.id);
       try {
         const disk = await api.read(t.path);
-        if (disk !== t.content && !t.dirty) this.reloadFromDisk(t, disk);
+        if (disk === t.saved) continue;
+        if (disk === t.content) {
+          t.saved = disk;
+          t.dirty = false;
+        } else if (!t.dirty) this.reloadFromDisk(t, disk);
+        else await this.saveNow(t.id);
       } catch {
-        if (!t.dirty) await this.close(t.id);
+        if (!t.dirty) this.drop(t.id);
         else this.status = `«${t.name}» se eliminó del disco; tienes cambios sin guardar`;
       }
     }
@@ -531,7 +707,9 @@ class Workspace {
 
   reloadFromDisk(t: Tab, text: string) {
     t.content = text;
+    t.saved = text;
     t.dirty = false;
+    t.sync = titleMatches(text, t.path);
     if (t.id === this.activeId && this.view) {
       this.view.dispatch({
         changes: { from: 0, to: this.view.state.doc.length, insert: text },
@@ -547,19 +725,12 @@ class Workspace {
   // ---------- mover, propiedades y arrastre ----------
   async moveEntry(path: string, destDir: string) {
     await this.run(async () => {
-      for (const t of this.tabs) {
-        if (t.kind === "note" && t.dirty && (t.path === path || t.path.startsWith(path + "/"))) {
-          await this.saveNow(t.id);
-        }
-      }
-      const newPath = await api.move(path, destDir);
-      this.remap(path, newPath);
+      if (!(await this.saveUnder(path))) return;
       this.expanded[destDir] = true;
-      await this.refresh();
+      await this.relocate(path, () => api.move(path, destDir));
       this.status = "Movido";
     });
   }
-
 
   pickFolder(path: string): Promise<string | null> {
     return new Promise((resolve) => { this.picker = { path, resolve }; });
@@ -581,25 +752,40 @@ class Workspace {
 
   setProperty(key: string, value: string | string[] | null) {
     const tab = this.active;
-    if (!tab || tab.kind !== "note") return;
-    const edit = editFm(tab.content, key, value);
-    if (!edit) return;
-    const v = this.view;
-    if (v) {
-      const head = v.state.selection.main.head;
-      const shifted = head >= edit.to ? head + edit.insert.length - edit.to : edit.insert.length;
-      v.dispatch({
-        changes: { from: 0, to: edit.to, insert: edit.insert },
-        selection: { anchor: shifted },
-      });
-    } else {
-      tab.content = edit.insert + tab.content.slice(edit.to);
-      tab.dirty = true;
-      this.editorStates.delete(tab.id);
-      void this.saveNow(tab.id);
-    }
+    if (tab?.kind === "note") void this.editNote(tab.path, [[key, value]]);
   }
 
+  /** Cambia propiedades del frontmatter de una nota, abierta o no. */
+  async editNote(path: string, props: [string, string | string[] | null][]) {
+    const t = this.tabByPath(path);
+    if (t) {
+      const v = t.id === this.activeId ? this.view : null;
+      let changed = false;
+      for (const [key, value] of props) {
+        const edit = editFm(v ? v.state.doc.toString() : t.content, key, value);
+        if (!edit) continue;
+        changed = true;
+        if (v) {
+          const head = v.state.selection.main.head;
+          const shifted = head >= edit.to ? head + edit.insert.length - edit.to : edit.insert.length;
+          v.dispatch({ changes: { from: 0, to: edit.to, insert: edit.insert }, selection: { anchor: shifted } });
+        } else {
+          t.content = edit.insert + t.content.slice(edit.to);
+          t.dirty = true;
+          this.editorStates.delete(t.id);
+        }
+      }
+      if (changed) await this.saveNow(t.id);
+      return;
+    }
+    const before = await api.read(path);
+    let md = before;
+    for (const [key, value] of props) {
+      const edit = editFm(md, key, value);
+      if (edit) md = edit.insert + md.slice(edit.to);
+    }
+    if (md !== before) await api.write(path, md);
+  }
 
   dirAt(px: number, py: number): string | null {
     const r = window.devicePixelRatio || 1;
@@ -696,26 +882,8 @@ class Workspace {
 
   async setIcon(path: string, isDir: boolean, emoji: string | null) {
     await this.run(async () => {
-      if (isDir) {
-        await api.metaWrite(path, "icon.txt", emoji ?? "");
-      } else {
-        const t = this.tabByPath(path);
-        if (t && t.id === this.activeId) {
-          this.setProperty("icono", emoji);
-        } else if (t) {
-          const e = editFm(t.content, "icono", emoji);
-          if (e) {
-            t.content = e.insert + t.content.slice(e.to);
-            t.dirty = true;
-            this.editorStates.delete(t.id);
-            await this.saveNow(t.id);
-          }
-        } else {
-          const md = await api.read(path);
-          const e = editFm(md, "icono", emoji);
-          if (e) await api.write(path, e.insert + md.slice(e.to));
-        }
-      }
+      if (isDir) await api.metaWrite(path, "icon.txt", emoji ?? "");
+      else await this.editNote(path, [["icono", emoji]]);
       const node = findNode(this.tree, path);
       if (node) node.icon = emoji;
     });
@@ -723,23 +891,193 @@ class Workspace {
 
 
   iconOf(t: Tab): string {
-    if (t.kind === "note") return readProps(t.content).icono || findNode(this.tree, t.path)?.icon || "";
-    return findNode(this.tree, t.path)?.icon || "🏠";
+    if (t.kind === "note") return readProps(t.content).icono || this.nodesByPath.get(t.path)?.icon || "";
+    return this.nodesByPath.get(this.folderOf(t.path) ?? "")?.icon || "";
   }
 
+  // ---------- asignaturas y parciales ----------
+  subjectById(id: string) { return this.subjects.find((s) => s.id === id); }
+
+  findSubject(ref: string): Subject | undefined {
+    const id = ref.startsWith(HOME) ? ref.slice(HOME.length) : ref;
+    return this.subjectById(id) ?? this.subjects.find((s) => this.abs(s.carpeta) === ref);
+  }
+
+  /** Ruta absoluta de una `carpeta` relativa. */
+  abs(carpeta: string | null): string | null {
+    return carpeta && this.vaultRoot ? `${this.vaultRoot}/${carpeta}` : null;
+  }
+
+  folderOf(tabPath: string): string | null {
+    return this.abs(this.subjectById(tabPath.slice(HOME.length))?.carpeta ?? null);
+  }
+
+  /** Notas de una asignatura; con `parcial` null, las que no tienen ninguno. */
+  notesOf(subjectId: string, parcial?: string | null): Node[] {
+    return this.notes.filter((n) => n.subject === subjectId && (parcial === undefined || n.parcial === parcial));
+  }
+
+  async saveSubjects(subjects: Subject[]): Promise<boolean> {
+    const plain = JSON.parse(JSON.stringify(subjects)) as Subject[];
+    this.subjects = plain;
+    this.subjectPending++;
+    const result = this.subjectSave.then(async () => {
+      let ok = true;
+      try {
+        await api.subjectsSet(plain);
+      } catch (e) {
+        this.status = String(e);
+        ok = false;
+      }
+      this.subjectPending--;
+      await this.refresh().catch(() => {});
+      return ok;
+    });
+    this.subjectSave = result;
+    return result;
+  }
+
+  nameTaken(nombre: string, except?: string) {
+    return same(nombre, "ninguna") || this.subjects.some((s) => s.id !== except && same(s.nombre, nombre));
+  }
+
+  updateSubject(id: string, patch: Partial<Omit<Subject, "id">>): Promise<boolean> {
+    return this.saveSubjects(this.subjects.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+  }
+
+  /** Crea la asignatura y, salvo `conCarpeta: false`, asocia una carpeta con su nombre. Devuelve el id. */
+  async createSubject(nombre: string, conCarpeta = true): Promise<string | null> {
+    nombre = nombre.trim();
+    if (!this.vaultRoot || !nombre) return null;
+    if (this.nameTaken(nombre)) { this.status = `Ya existe la asignatura «${nombre}»`; return null; }
+    // Copia previa: sin subjects.json, crear la carpeta ya la derivaría como asignatura.
+    const list = [...this.subjects];
+    let carpeta: string | null = null;
+    if (conCarpeta) {
+      carpeta = sanitizeName(nombre);
+      try {
+        await api.createDir(this.vaultRoot, carpeta);
+      } catch (e) {
+        if (!String(e).includes("Ya existe")) { this.status = String(e); return null; }
+      }
+    }
+    const existing = list.find((s) => carpeta && s.carpeta === carpeta);
+    if (existing) { this.status = `La carpeta «${carpeta}» ya es de «${existing.nombre}»`; return null; }
+    const id = crypto.randomUUID();
+    const ok = await this.saveSubjects([...list, {
+      id, nombre, alias: [], carpeta, color: "#0078d4", profesor: "", creditos: "", cuatrimestre: "",
+      descripcion: "", parciales: [],
+    }]);
+    return ok ? id : null;
+  }
+
+  /** El nombre anterior queda como alias: las notas no se reescriben. */
+  async renameSubject(id: string, nombre: string): Promise<boolean> {
+    nombre = nombre.trim();
+    const s = this.subjectById(id);
+    if (!s || !nombre || nombre === s.nombre) return false;
+    if (this.nameTaken(nombre, id)) { this.status = `Ya existe la asignatura «${nombre}»`; return false; }
+    const alias = [...s.alias.filter((a) => !same(a, nombre)), ...(same(s.nombre, nombre) ? [] : [s.nombre])];
+    return this.updateSubject(id, { nombre, alias });
+  }
+
+  /** Solo quita la definición: notas y carpetas se quedan. */
+  deleteSubject(id: string): Promise<boolean> {
+    const tab = this.tabByPath(HOME + id);
+    if (tab) this.drop(tab.id);
+    return this.saveSubjects(this.subjects.filter((s) => s.id !== id));
+  }
+
+  async addParcial(subjectId: string, nombre: string, fecha = ""): Promise<string | null> {
+    nombre = nombre.trim();
+    const s = this.subjectById(subjectId);
+    if (!s || !nombre) return null;
+    if (same(nombre, "ninguno") || s.parciales.some((p) => same(p.nombre, nombre))) {
+      this.status = `Ya existe «${nombre}»`;
+      return null;
+    }
+    const id = crypto.randomUUID();
+    const ok = await this.updateSubject(subjectId, { parciales: [...s.parciales, { id, nombre, fecha, carpeta: null }] });
+    return ok ? id : null;
+  }
+
+  async updateParcial(subjectId: string, parcialId: string, patch: Partial<Omit<Parcial, "id">>): Promise<boolean> {
+    const s = this.subjectById(subjectId);
+    const old = s?.parciales.find((p) => p.id === parcialId);
+    if (!s || !old) return false;
+    const nombre = patch.nombre?.trim();
+    if (patch.nombre !== undefined && (!nombre || same(nombre, "ninguno")
+      || s.parciales.some((p) => p.id !== parcialId && same(p.nombre, nombre)))) {
+      this.status = "Nombre de parcial no válido o repetido";
+      return false;
+    }
+    const oldName = old.nombre;
+    const notes = nombre && nombre !== oldName ? this.notesOf(subjectId, parcialId) : [];
+    const ok = await this.updateSubject(subjectId, {
+      parciales: s.parciales.map((p) => (p.id === parcialId ? { ...p, ...patch, ...(nombre ? { nombre } : {}) } : p)),
+    });
+    if (!ok || !notes.length) return ok;
+    // Los parciales no tienen alias: hay que actualizar las notas que lo nombran.
+    await this.run(async () => {
+      for (const n of notes) {
+        const md = this.tabByPath(n.path)?.content ?? await api.read(n.path);
+        if (same(readProps(md).parcial, oldName)) await this.editNote(n.path, [["parcial", nombre!]]);
+      }
+      await this.refresh();
+    });
+    return ok;
+  }
+
+  deleteParcial(subjectId: string, parcialId: string): Promise<boolean> {
+    const s = this.subjectById(subjectId);
+    if (!s) return Promise.resolve(false);
+    return this.updateSubject(subjectId, { parciales: s.parciales.filter((p) => p.id !== parcialId) });
+  }
+
+  /**
+   * Asigna una nota editando su frontmatter (no mueve el archivo).
+   * subjectId: id, null = ninguna, undefined = la de la carpeta.
+   * parcialId: id, null = ninguno, undefined = el de la carpeta.
+   */
+  async assignNote(path: string, subjectId: string | null | undefined, parcialId?: string | null) {
+    const s = subjectId ? this.subjectById(subjectId) : undefined;
+    if (subjectId && !s) return;
+    const asignatura = subjectId === null ? "ninguna" : s?.nombre ?? null;
+    const parcial = parcialId === null ? "ninguno" : s?.parciales.find((p) => p.id === parcialId)?.nombre ?? null;
+    await this.run(async () => {
+      await this.editNote(path, [["asignatura", asignatura], ["parcial", parcial]]);
+      await this.refresh();
+    });
+  }
+
+  /** Nota nueva dentro de una asignatura (y parcial), tenga o no carpeta. */
+  async newSubjectNote(subjectId: string, parcialId?: string) {
+    const s = this.subjectById(subjectId);
+    if (!s || !this.vaultRoot) return;
+    const p = s.parciales.find((x) => x.id === parcialId);
+    const name = await this.ask("Nombre de la nota", "Ej. Cultivos iniciadores");
+    if (!name) return;
+    const dir = [p?.carpeta, s.carpeta].map((c) => this.abs(c ?? null)).find((d) => d && this.nodesByPath.has(d)) ?? this.vaultRoot;
+    await this.run(async () => {
+      const path = await api.createNote(dir, sanitizeName(name));
+      const props: [string, string][] = [];
+      const home = this.abs(s.carpeta);
+      if (!home || (dir !== home && !dir.startsWith(home + "/"))) props.push(["asignatura", s.nombre]);
+      if (p && this.abs(p.carpeta) !== dir) props.push(["parcial", p.nombre]);
+      await this.editNote(path, props);
+      await this.refresh();
+      await this.open(path);
+    });
+  }
 
   // ---------- acciones ----------
   async newSubject() {
     if (!this.vaultRoot) return;
     const name = await this.ask("Nombre de la asignatura", "Ej. Ingeniería Genética");
     if (!name) return;
-    await this.run(async () => {
-      const p = await api.createDir(this.vaultRoot!, name);
-      await this.refresh();
-      this.openHome(p);
-    });
+    const id = await this.createSubject(name);
+    if (id) this.openHome(id);
   }
-
 
   async newDir(parent: Node) {
     const name = await this.ask(`Nueva carpeta en ${parent.name}`, "Ej. Parcial 1");
@@ -792,14 +1130,18 @@ class Workspace {
 
 
   async exportPath(path: string, format: "md" | "html", name: string) {
-    const t = this.tabByPath(path);
-    if (t) await this.saveNow(t.id);
     await this.run(async () => {
-      const dest = await api.exportNote(path, format, name);
-      this.status = dest ? `Exportado: ${dest}` : "";
+      const md = this.tabByPath(path)?.content ?? await api.read(path);
+      const dest = await save({
+        defaultPath: `${name}.${format}`,
+        filters: [{ name: format.toUpperCase(), extensions: [format] }],
+      });
+      if (!dest) return;
+      const out = format === "md" ? md : await (await import("./exportHtml")).renderHtml(md, path);
+      await api.writeTextExport(dest, out);
+      this.status = `Exportado: ${dest}`;
     });
   }
-
 
   async exportActive(format: "md" | "html") {
     const t = this.active;
@@ -812,6 +1154,7 @@ class Workspace {
     const content = open && open.kind === "note" ? open.content : await api.read(n.path);
     const group = base ? n.path.slice(base.length + 1).split("/").slice(0, -1).join(" › ") : "";
     return {
+      path: n.path,
       title: titleOf(content) ?? n.name.replace(/\.md$/, ""),
       icon: readProps(content).icono || n.icon || "",
       content,

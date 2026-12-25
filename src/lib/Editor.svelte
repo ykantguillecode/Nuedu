@@ -8,11 +8,13 @@
   import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
   import { tags as t } from "@lezer/highlight";
   import { livePreview } from "./livePreview";
-  import { mathPreview } from "./mathPreview";
+  import { blocks } from "./blocks";
   import { editorKeymap } from "./editorCommands";
-  import { tables, tableTab } from "./tables";
-  import { frontmatterField } from "./fmfield";
-  import { splitFm } from "./frontmatter";
+  import { editorEnv, tableTab } from "./tables";
+  import { fmEnd, frontmatterField } from "./fmfield";
+  import { readProps } from "./frontmatter";
+  import { imageUrl, resolveImagePath } from "./images";
+  import { openUrl } from "@tauri-apps/plugin-opener";
   import { emojiCompletion } from "./emojis";
   import { external } from "./external";
   import { editorMenu } from "./menu";
@@ -35,23 +37,51 @@
   ]);
 
 
+  // `fuente: serif|display` en el frontmatter manda sobre el valor de la bóveda (--note-font)
+  const NOTE_FONTS: Record<string, string> = {
+    serif: "'Source Serif 4 Variable', Georgia, serif; font-variation-settings: normal",
+    display: "'Inter Variable'",
+  };
+  const noteFont = EditorView.editorAttributes.compute(["doc"], (state): Record<string, string> => {
+    const font = NOTE_FONTS[readProps(state.sliceDoc(0, fmEnd(state))).fuente];
+    return font ? { style: `--note-font: ${font}` } : {};
+  });
+
+
+  function envFor(tabId: number) {
+    const path = () => ws.byId(tabId)?.path ?? "";
+    return editorEnv.of({
+      path,
+      image: (src) => imageUrl(src, path()),
+      open: (url) => {
+        if (/^(https?|mailto):/i.test(url)) {
+          void ws.run(() => openUrl(url));
+          return;
+        }
+        const file = resolveImagePath(url.split("#")[0], path());
+        if (file?.toLowerCase().endsWith(".md")) void ws.open(file);
+      },
+    });
+  }
+
+
   const theme = EditorView.theme(
     {
       "&": { height: "100%", background: "transparent", color: "#cccccc" },
       "&.cm-focused": { outline: "none" },
       ".cm-scroller": {
-        fontFamily: '"Inter Variable", system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
+        fontFamily: 'var(--note-font, "Inter Variable"), system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
         lineHeight: "1.7",
         overflow: "auto",
         minWidth: "0",
       },
       ".cm-content": {
-        maxWidth: "780px",
+        maxWidth: "var(--note-width, 780px)",
         minWidth: "0",
         margin: "0 auto",
         padding: "20px clamp(12px, 3vw, 24px) 28px",
         caretColor: "#ffffff",
-        fontSize: "15px",
+        fontSize: "var(--note-size, 15px)",
       },
       ".cm-cursor": { borderLeftColor: "#ffffff" },
       "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "#264f78" },
@@ -61,12 +91,15 @@
       ".cm-bullet": { display: "inline-block", width: "1.5em", textIndent: "0", color: "#8b8b8b" },
       ".cm-fm-hidden": { height: "0" },
       ".cm-fm-raw": { fontFamily: "ui-monospace, monospace", fontSize: "13px", color: "#8b8b8b" },
-      ".cm-table-raw": { fontFamily: "ui-monospace, monospace", fontSize: "13px" },
-      ".cm-table-wrap": { margin: "10px 0", overflowX: "auto", cursor: "text", maxWidth: "100%" },
-      ".cm-table": { borderCollapse: "collapse", minWidth: "50%" },
-      ".cm-table th, .cm-table td": { border: "1px solid #3a3a3a", padding: "6px 12px" },
-      ".cm-table th": { background: "#26292d", fontWeight: "600" },
-      ".cm-table code": { background: "#2a2a2a", padding: "0 4px", borderRadius: "4px" },
+      ".cm-quote": { borderLeft: "3px solid #3a3a3a", paddingLeft: "14px", color: "#a8a8a8" },
+      ".cm-hr": { display: "inline-block", width: "100%", verticalAlign: "middle", borderTop: "1px solid #3a3a3a" },
+      ".cm-link": { color: "#4ba3e3", textDecoration: "underline", cursor: "pointer" },
+      ".cm-checkbox": { width: "1em", height: "1em", margin: "0 .5em 0 0", verticalAlign: "-0.12em", accentColor: "#0078d4", cursor: "pointer" },
+      ".cm-img": { display: "inline-block", maxWidth: "100%", verticalAlign: "bottom", textIndent: "0", cursor: "pointer" },
+      ".cm-img img": { maxWidth: "100%", height: "auto", borderRadius: "6px" },
+      ".cm-img-error, .cm-chart-error": { color: "#f48771" },
+      ".cm-chart": { padding: "8px 0", textAlign: "center", cursor: "pointer" },
+      ".cm-chart svg": { maxWidth: "100%", height: "auto" },
       ".cm-math-inline": { display: "inline-block", verticalAlign: "middle", color: "#e5e5e5" },
       ".cm-math-display": { overflowX: "auto", maxWidth: "100%", padding: "8px 0", textAlign: "center" },
       ".cm-math-display .katex-display": { margin: "0" },
@@ -83,10 +116,11 @@
 
 
   function makeState(tabId: number, text: string) {
-    return EditorState.create({
+    const state = EditorState.create({
       doc: text,
-      selection: { anchor: splitFm(text).bodyStart },
       extensions: [
+        envFor(tabId),
+        noteFont,
         drawSelection(),
         history(),
         searchExt,
@@ -95,8 +129,7 @@
         autocompletion({ override: [emojiCompletion], icons: false }),
         syntaxHighlighting(style),
         livePreview,
-        mathPreview,
-        tables,
+        blocks((message) => (ws.status = message)),
         frontmatterField,
         theme,
         EditorView.lineWrapping,
@@ -114,6 +147,8 @@
         }),
       ],
     });
+    // Cursor tras el frontmatter
+    return state.update({ selection: { anchor: fmEnd(state) } }).state;
   }
 
 
@@ -129,7 +164,6 @@
       parent: host,
     });
     ws.view = view;
-    (window as any).cmv = view; // TEMPORAL: depuración, borrar después
     document.fonts?.ready.then(() => view?.requestMeasure());
     return () => {
       remember();

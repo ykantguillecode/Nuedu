@@ -1,7 +1,18 @@
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { StateField, type EditorState, type Range } from "@codemirror/state";
-import { splitFm } from "./frontmatter";
 
+const DELIM = /^---[ \t]*$/;
+
+/** Posición donde empieza el cuerpo (0 sin frontmatter). Solo lee las líneas de la cabecera. */
+export function fmEnd(state: EditorState): number {
+  const { doc } = state;
+  if (doc.sliceString(0, 3) !== "---" || !DELIM.test(doc.line(1).text)) return 0;
+  for (let n = 2; n <= doc.lines; n++) {
+    const line = doc.line(n);
+    if (DELIM.test(line.text)) return Math.min(line.to + 1, doc.length);
+  }
+  return 0;
+}
 
 class HiddenFm extends WidgetType {
   eq() { return true; }
@@ -14,13 +25,10 @@ class HiddenFm extends WidgetType {
 }
 const rawLine = Decoration.line({ class: "cm-fm-raw" });
 
-
 function build(state: EditorState): DecorationSet {
-  if (state.doc.sliceString(0, 3) !== "---") return Decoration.none;
-  const text = state.doc.toString();
-  const { lines, bodyStart } = splitFm(text);
-  if (!lines) return Decoration.none;
-  const end = text[bodyStart - 1] === "\n" ? bodyStart - 1 : bodyStart;
+  const bodyStart = fmEnd(state);
+  if (!bodyStart) return Decoration.none;
+  const end = state.sliceDoc(bodyStart - 1, bodyStart) === "\n" ? bodyStart - 1 : bodyStart;
   // Solo cuenta el extremo móvil: una selección que cruza (Ctrl+A) no revela el frontmatter
   const touched = state.selection.ranges.some((r) => r.head <= end);
   if (touched) {
@@ -31,7 +39,6 @@ function build(state: EditorState): DecorationSet {
   }
   return Decoration.set([Decoration.replace({ widget: new HiddenFm(), block: true }).range(0, end)]);
 }
-
 
 export const frontmatterField = StateField.define<DecorationSet>({
   create: build,
