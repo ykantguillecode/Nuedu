@@ -1642,6 +1642,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "http-range"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2149c4b4b83390c71fab669730347d578ec6bdf759f2160c581ad8b8819733b4"
+
+[[package]]
 name = "httparse"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2437,13 +2443,12 @@ dependencies = [
 
 [[package]]
 name = "nuedu"
-version = "1.0.0-alpha.1"
+version = "1.0.0-alpha.2"
 dependencies = [
  "notify",
- "pdf-extract",
- "pdfium-render",
+ "nuedu-core",
+ "nuedu-pdf",
  "pulldown-cmark",
- "regex",
  "serde",
  "serde_json",
  "tauri",
@@ -2451,7 +2456,24 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-fs",
  "tauri-plugin-opener",
+]
+
+[[package]]
+name = "nuedu-core"
+version = "1.0.0-alpha.2"
+dependencies = [
+ "serde",
+ "serde_json",
  "trash",
+]
+
+[[package]]
+name = "nuedu-pdf"
+version = "1.0.0-alpha.2"
+dependencies = [
+ "pdf-extract",
+ "pdfium-render",
+ "regex",
 ]
 
 [[package]]
@@ -3872,6 +3894,7 @@ dependencies = [
  "gtk",
  "heck 0.5.0",
  "http",
+ "http-range",
  "jni",
  "libc",
  "log",

@@ -1,9 +1,9 @@
 [package]
 name = "nuedu"
-version = "1.0.0-alpha.1"
+version.workspace = true
 description = "A Tauri App"
 authors = ["you"]
-edition = "2024"
+edition.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -18,23 +18,13 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+nuedu-core = { path = "../crates/nuedu-core" }
+nuedu-pdf = { path = "../crates/nuedu-pdf" }
+tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri-plugin-dialog = "2.8.3"
-pdf-extract = "0.12.1"
-regex = "1.13.1"
 pulldown-cmark = "0.13.5"
 notify = "8.2.0"
-trash = "5.2.9"
 tauri-plugin-fs = "2.7.1"
-pdfium-render = "0.8"
-
-
-# Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-strip = true
