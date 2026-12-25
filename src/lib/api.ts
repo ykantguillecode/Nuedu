@@ -27,6 +27,9 @@ export type ImportResult = { file: string; note: string | null; error: string | 
 export type SearchResult = { path: string; name: string; is_dir: boolean; excerpt: string; tags: string[] };
 
 
+/** Igual que `NOT_FOUND` en vault.rs. */
+export const NOT_FOUND = "El archivo no existe";
+
 export const api = {
   pickFolder: async () => {
     const dir = await open({ directory: true, multiple: false });

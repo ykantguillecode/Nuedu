@@ -62,6 +62,14 @@ pub fn save(v: &Vault, mut subjects: Vec<Subject>) -> Result<(), String> {
     write(v, &subjects)
 }
 
+/// Fija en subjects.json lo derivado: tras mover una carpeta ya no se derivaría igual.
+pub fn persist(v: &Vault) -> Result<(), String> {
+    if v.root.join(".nuedu/subjects.json").exists() {
+        return Ok(());
+    }
+    write(v, &derive(v))
+}
+
 /// Actualiza `carpeta` tras renombrar o mover una carpeta (rutas relativas).
 pub fn folder_moved(v: &Vault, from: &str, to: &str) -> Result<(), String> {
     if !v.root.join(".nuedu/subjects.json").exists() {
@@ -224,6 +232,18 @@ mod tests {
         assert_eq!(assign(&s, "Bio/P1/n.md", Some("ninguna"), None), (None, None));
         assert_eq!(assign(&s, "suelta.md", Some("Bio"), Some("P1")), (Some("Bio"), Some("Bio/P1")));
         assert_eq!(assign(&s, "Biologia/n.md", None, None), (None, None));
+    }
+
+    #[test]
+    fn mover_carpeta_sin_json_conserva_nombres() {
+        let t = Tmp::new();
+        t.file("Bio/P1/n.md", "");
+        let v = vault(&t);
+        v.rename_entry("Bio", "Ciencias").unwrap();
+        let s = load(&v).unwrap();
+        assert_eq!(assign(&s, "Ciencias/P1/n.md", Some("Bio"), Some("P1")), (Some("Bio"), Some("Bio/P1")));
+        assert_eq!(s[0].carpeta.as_deref(), Some("Ciencias"));
+        assert_eq!(s[0].parciales[0].carpeta.as_deref(), Some("Ciencias/P1"));
     }
 
     #[test]

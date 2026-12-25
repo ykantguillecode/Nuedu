@@ -45,9 +45,9 @@ export function replaceTitle(md: string, name: string) {
       const text = `# ${name}`;
       return {
         from: off,
-        to: off + line.length,
+        to: off + line.replace(/\r$/, "").length,
         text,
-        newDoc: md.slice(0, off) + text + md.slice(off + line.length),
+        newDoc: md.slice(0, off) + text + md.slice(off + line.replace(/\r$/, "").length),
       };
     }
     off += line.length + 1;

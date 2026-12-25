@@ -22,7 +22,7 @@ export const session = {
     }
     this.ready = false;
     await this.run(async () => {
-      await api.setVault(root);
+      root = await api.setVault(root); // canónica, como las rutas del árbol
       this.saveTimers.forEach(clearTimeout);
       this.titleTimers.forEach(clearTimeout);
       this.saveTimers.clear();

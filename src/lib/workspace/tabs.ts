@@ -1,5 +1,5 @@
 // Métodos de `ws`: pestañas y guardado.
-import { api, type Subject } from "../api";
+import { api, NOT_FOUND, type Subject } from "../api";
 import { external } from "../external";
 import { lastSeg, stem, HOME, titleMatches, noteTab } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
@@ -72,7 +72,11 @@ export const tabs = {
     if (!tab || tab.kind !== "note" || !tab.dirty) return true;
     const snapshot = tab.content;
     try {
-      const disk = await api.read(tab.path);
+      // Borrada fuera de la app: no hay conflicto, write la recrea.
+      const disk = await api.read(tab.path).catch((e) => {
+        if (String(e).includes(NOT_FOUND)) return tab.saved;
+        throw e;
+      });
       let conflict = "";
       if (disk !== tab.saved && disk !== snapshot) {
         conflict = await this.writeConflict(tab.path, disk);

@@ -9,6 +9,8 @@ use std::{
 use crate::subjects;
 
 pub const ATTACHMENTS: &str = "adjuntos";
+/// Error de `read_note` cuando no hay fichero (lo distingue `tabs.ts`).
+pub const NOT_FOUND: &str = "El archivo no existe";
 const IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"];
 
 fn err(e: io::Error) -> String {
@@ -125,11 +127,23 @@ impl Vault {
     }
 
     pub fn read_note(&self, path: &str) -> Result<String, String> {
+        if fs::metadata(self.root.join(path)).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+            return Err(NOT_FOUND.into());
+        }
         fs::read_to_string(self.resolve(path)?).map_err(err)
     }
 
     pub fn write_note(&self, path: &str, content: &str) -> Result<(), String> {
-        write_atomic(&self.resolve(path)?, content.as_bytes()).map_err(err)
+        let full = self.root.join(path);
+        let target = match full.try_exists() {
+            // Borrada fuera de la app: se recrea si su carpeta sigue dentro de la bóveda.
+            Ok(false) => {
+                let parent = full.parent().and_then(Path::to_str).ok_or("Ruta no válida")?;
+                self.resolve(parent)?.join(full.file_name().ok_or("Ruta no válida")?)
+            }
+            _ => self.resolve(path)?,
+        };
+        write_atomic(&target, content.as_bytes()).map_err(err)
     }
 
     pub fn create_dir(&self, parent: &str, name: &str) -> Result<PathBuf, String> {
@@ -212,6 +226,9 @@ impl Vault {
             return Err(exists.into());
         }
         let is_dir = src.is_dir();
+        if is_dir {
+            subjects::persist(self)?;
+        }
         fs::rename(&src, &dst).map_err(err)?;
         if is_dir {
             // El movimiento ya está hecho: un subjects.json ilegible no lo convierte en error.
@@ -328,6 +345,26 @@ mod tests {
         assert!(v.resolve(fuera.to_str().unwrap()).is_err());
         assert!(v.write_note("enlace.md", "y").is_err());
         assert_eq!(fs::read_to_string(&fuera).unwrap(), "secreto");
+    }
+
+    #[test]
+    fn recrea_nota_borrada_solo_dentro() {
+        let t = Tmp::new();
+        t.file("boveda/a.md", "x");
+        let v = Vault::open(t.path().join("boveda").to_str().unwrap()).unwrap();
+        fs::remove_file(v.root.join("a.md")).unwrap();
+        assert_eq!(v.read_note("a.md"), Err(NOT_FOUND.into()));
+        v.write_note(v.root.join("a.md").to_str().unwrap(), "y").unwrap();
+        assert_eq!(v.read_note("a.md").unwrap(), "y");
+        assert!(v.write_note("../fuera.md", "y").is_err());
+        assert!(v.write_note("no/a.md", "y").is_err());
+        assert!(!t.path().join("fuera.md").exists());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(t.path().join("fuera.md"), v.root.join("roto.md")).unwrap();
+            assert!(v.write_note("roto.md", "y").is_err());
+            assert!(!t.path().join("fuera.md").exists());
+        }
     }
 
     #[test]

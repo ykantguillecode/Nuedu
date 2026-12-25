@@ -8,7 +8,7 @@ import { compileModule } from "svelte/compiler";
 // Compila las runas y sustituye la API de Tauri por `globalThis.fakeApi`.
 registerHooks({
   resolve(spec, context, next) {
-    if (/^\.\.?\/api$/.test(spec)) return { url: "data:text/javascript,export const api = globalThis.fakeApi;", shortCircuit: true };
+    if (/^\.\.?\/api$/.test(spec)) return { url: "data:text/javascript,export const api = globalThis.fakeApi; export const NOT_FOUND = 'El archivo no existe';", shortCircuit: true };
     if (context.parentURL?.includes("/src/lib/") && /^\.\.?\/[\w./]+$/.test(spec) && !/\.(ts|js)$/.test(spec)) {
       return next(spec + ".ts", context);
     }
@@ -89,6 +89,63 @@ test("soltar una imagen sin nota abierta no copia nada", async () => {
   ws.activeId = null;
   await ws.importDropped(["/tmp/foto.PNG"], null);
   assert.equal(ws.status, "Abre una nota antes de soltar imágenes");
+});
+
+test("título con CRLF: offsets sobre el documento del editor", async () => {
+  files.set("/v/c.md", "\r\n\r\n# c\r\ntexto\r\n");
+  await ws.open("/v/c.md");
+  let doc = ws.active.content.replace(/\r\n/g, "\n"); // como CodeMirror
+  ws.view = { state: { doc: { toString: () => doc } }, dispatch: ({ changes: c }) => (doc = doc.slice(0, c.from) + c.insert + doc.slice(c.to)) };
+  ws.applyTitle(ws.active, "nuevo");
+  assert.equal(doc, "\n\n# nuevo\ntexto\n");
+  ws.view = null;
+  ws.drop(ws.activeId);
+});
+
+test("mover una nota abierta reescribe imágenes sin conflicto", async () => {
+  files.set("/v/m/n.md", "![](a.png)\n");
+  await ws.open("/v/m/n.md");
+  ws.tree = [{ path: "/v/m/n.md", is_dir: false, children: [] }];
+  globalThis.fakeApi.move = async (p) => { files.set("/v/f/n.md", files.get(p)); files.delete(p); return "/v/f/n.md"; };
+  globalThis.fakeApi.metaWrite = async () => {};
+  await ws.moveEntry("/v/m/n.md", "/v/f");
+  assert.equal(files.get("/v/f/n.md"), "![](../m/a.png)\n");
+  assert.equal(ws.active.dirty, false);
+  assert.ok(!files.has("/v/f/n (conflicto).md"));
+  ws.drop(ws.activeId);
+});
+
+test("nota borrada fuera se recrea; otros errores de lectura no", async () => {
+  files.set("/v/b.md", "a\n");
+  await ws.open("/v/b.md");
+  const id = ws.activeId;
+  const read = globalThis.fakeApi.read;
+  ws.setContent(id, "b\n");
+  globalThis.fakeApi.read = async () => { throw "Permiso denegado"; };
+  assert.equal(await ws.saveNow(id), false);
+  files.delete("/v/b.md");
+  globalThis.fakeApi.read = async () => { throw "El archivo no existe"; };
+  assert.equal(await ws.saveNow(id), true);
+  assert.equal(files.get("/v/b.md"), "b\n");
+  globalThis.fakeApi.read = read;
+  ws.drop(id);
+});
+
+test("el alias de otra asignatura está ocupado; el propio no", () => {
+  ws.subjects = [{ id: "a", nombre: "Física II", alias: ["Física"] }, { id: "b", nombre: "Mates", alias: [] }];
+  assert.ok(ws.nameTaken("física"));
+  assert.ok(ws.nameTaken("Física", "b"));
+  assert.ok(!ws.nameTaken("Física", "a"));
+});
+
+test("se usa la ruta canónica de la bóveda", async () => {
+  Object.assign(globalThis.fakeApi, {
+    setVault: async () => "/real", saveLastVault: async () => {}, configGet: async () => null,
+    metaRead: async () => null, metaWrite: async () => {}, watchVault: async () => {},
+  });
+  ws.tabs = [];
+  await ws.enter("/enlace");
+  assert.equal(ws.vaultRoot, "/real");
 });
 
 test("soltar en el grupo actual no reasigna", async () => {

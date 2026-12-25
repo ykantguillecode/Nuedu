@@ -1,6 +1,7 @@
 // Métodos de `ws`: operaciones sobre archivos, propiedades y cambios externos.
 import { api, type Node } from "../api";
 import { editFm } from "../frontmatter";
+import { rebaseImages } from "../images";
 import { stem, HOME, titleOf, sanitizeName, titleMatches, replaceTitle, findNode } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
 
@@ -64,11 +65,13 @@ export const files = {
   },
 
   applyTitle(this: Workspace, tab: Tab, name: string) {
-    const r = replaceTitle(tab.content, name);
+    // CodeMirror normaliza CRLF: los offsets deben salir de su documento.
+    const view = tab.id === this.activeId ? this.view : null;
+    const r = replaceTitle(view ? view.state.doc.toString() : tab.content, name);
     if (!r) return;
     tab.sync = true;
-    if (tab.id === this.activeId && this.view) {
-      this.view.dispatch({ changes: { from: r.from, to: r.to, insert: r.text } });
+    if (view) {
+      view.dispatch({ changes: { from: r.from, to: r.to, insert: r.text } });
     } else {
       tab.content = r.newDoc;
       tab.dirty = true;
@@ -138,9 +141,29 @@ export const files = {
     await this.run(async () => {
       if (!(await this.saveUnder(path))) return;
       this.expanded[destDir] = true;
-      await this.relocate(path, () => api.move(path, destDir));
+      const isNote = this.nodesByPath.get(path)?.is_dir === false;
+      const newPath = await this.relocate(path, () => api.move(path, destDir));
+      if (isNote && newPath !== path) await this.rebaseNoteImages(path, newPath);
       this.status = "Movido";
     });
+  },
+
+  /** Tras mover una nota, sus imágenes relativas siguen apuntando al mismo fichero. */
+  async rebaseNoteImages(this: Workspace, oldPath: string, newPath: string) {
+    const t = this.tabByPath(newPath);
+    const view = t && t.id === this.activeId ? this.view : null;
+    const md = view ? view.state.doc.toString() : t ? t.content : await api.read(newPath);
+    const changes = rebaseImages(md, oldPath, newPath);
+    if (!changes.length) return;
+    if (view) view.dispatch({ changes });
+    else {
+      const next = changes.reduceRight((s, c) => s.slice(0, c.from) + c.insert + s.slice(c.to), md);
+      if (!t) return api.write(newPath, next);
+      t.content = next;
+      t.dirty = true;
+      this.editorStates.delete(t.id);
+    }
+    await this.saveNow(t!.id);
   },
 
   async moveWithPicker(this: Workspace, path: string) {

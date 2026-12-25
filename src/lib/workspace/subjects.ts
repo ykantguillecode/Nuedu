@@ -63,7 +63,7 @@ export const subjects = {
   },
 
   nameTaken(this: Workspace, nombre: string, except?: string) {
-    return same(nombre, "ninguna") || this.subjects.some((s) => s.id !== except && same(s.nombre, nombre));
+    return same(nombre, "ninguna") || this.subjects.some((s) => s.id !== except && [s.nombre, ...s.alias].some((n) => same(n, nombre)));
   },
 
   updateSubject(this: Workspace, id: string, patch: Partial<Omit<Subject, "id">>): Promise<boolean> {
