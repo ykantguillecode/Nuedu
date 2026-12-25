@@ -1,4 +1,4 @@
-export const FM_RE = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
+const FM_RE = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 export function splitFm(md: string): { lines: string[] | null; bodyStart: number } {
   const m = FM_RE.exec(md);

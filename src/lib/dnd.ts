@@ -1,6 +1,6 @@
 import { ws } from "./workspace.svelte";
 
-export function canDrop(src: string, dest: string): boolean {
+function canDrop(src: string, dest: string): boolean {
   if (dest === src || dest.startsWith(src + "/")) return false;
   return src.slice(0, src.lastIndexOf("/")) !== dest;
 }

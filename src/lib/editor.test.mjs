@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { findMath } from "./mathPreview.ts";
-import { editTable } from "./tables.ts";
+import { editTable } from "./tableModel.ts";
 
 test("fórmulas en línea y en bloque, sin código ni escapes", () => {
   const md = "a $x^2$ b \\$no$\n$$\ny=1\n$$\n$$\n\nluego $z$";

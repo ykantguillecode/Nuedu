@@ -74,7 +74,6 @@ function assignItems(n: Node): MenuItem[] {
 // ---------- árbol de archivos ----------
 
 export function nodeMenu(n: Node, depth: number): MenuItem[] {
-  const label = n.name.replace(/\.md$/, "");
   const iconItems: MenuItem[] = [
     { label: "Cambiar icono…", action: () => ws.chooseIcon(n.path, n.is_dir, n.icon) },
     ...(n.icon ? [{ label: "Quitar icono", action: () => ws.setIcon(n.path, n.is_dir, null) }] : []),

@@ -8,8 +8,8 @@ import { compileModule } from "svelte/compiler";
 // Compila las runas y sustituye la API de Tauri por `globalThis.fakeApi`.
 registerHooks({
   resolve(spec, context, next) {
-    if (spec === "./api") return { url: "data:text/javascript,export const api = globalThis.fakeApi;", shortCircuit: true };
-    if (context.parentURL?.includes("/src/lib/") && /^\.\/[\w.]+$/.test(spec) && !/\.(ts|js)$/.test(spec)) {
+    if (/^\.\.?\/api$/.test(spec)) return { url: "data:text/javascript,export const api = globalThis.fakeApi;", shortCircuit: true };
+    if (context.parentURL?.includes("/src/lib/") && /^\.\.?\/[\w./]+$/.test(spec) && !/\.(ts|js)$/.test(spec)) {
       return next(spec + ".ts", context);
     }
     return next(spec, context);

@@ -43,7 +43,7 @@ export function findMath(lines: Iterable<string>, offset = 0, skip: (from: numbe
   return found;
 }
 
-export function renderMath(element: HTMLElement, tex: string, display: boolean) {
+function renderMath(element: HTMLElement, tex: string, display: boolean) {
   try {
     element.innerHTML = katex.renderToString(tex, {
       displayMode: display,

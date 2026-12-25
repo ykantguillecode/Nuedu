@@ -10,7 +10,6 @@ use std::{
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use nuedu_core::{
     config::{self, VaultConfig},
-    frontmatter,
     index::{self, Index, Node, SearchResult},
     subjects::{self, Subject},
     vault::{self, Vault},
@@ -153,40 +152,6 @@ fn write_text_export(dest: String, content: String) -> Result<(), String> {
     vault::write_text_export(Path::new(&dest), &content)
 }
 
-// shortcut: solo hasta que el frontend exporte HTML en TS; entonces se borra junto a pulldown-cmark.
-#[tauri::command(async)]
-fn export_note(path: String, dest: String, format: String, s: St) -> Result<(), String> {
-    let src = s.vault()?.resolve(&path)?;
-    let md = fs::read_to_string(&src).map_err(|e| e.to_string())?;
-    let out = match format.as_str() {
-        "md" => md,
-        "html" => {
-            use pulldown_cmark::{Options, Parser, html};
-            let opts = Options::ENABLE_TABLES
-                | Options::ENABLE_STRIKETHROUGH
-                | Options::ENABLE_TASKLISTS
-                | Options::ENABLE_FOOTNOTES;
-            let mut body = String::new();
-            html::push_html(&mut body, Parser::new_ext(frontmatter::split(&md).1, opts));
-            let title = src
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;");
-            format!(
-                "<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><title>{title}</title>\
-                 <style>body{{font-family:Inter,system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem;line-height:1.7;color:#222}}\
-                 code{{background:#f2f2f2;padding:.1em .3em;border-radius:4px}}table{{border-collapse:collapse}}td,th{{border:1px solid #ccc;padding:.3em .6em}}</style>\
-                 </head><body>{body}</body></html>"
-            )
-        }
-        _ => return Err("Formato no soportado".into()),
-    };
-    vault::write_text_export(Path::new(&dest), &out)
-}
-
 #[tauri::command(async)]
 fn import_md(src_path: String, dir: String, s: St) -> Result<String, String> {
     s.vault()?.import_md(&src_path, &dir).map(text)
@@ -324,9 +289,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            set_vault, vault_tree, search_vault, read_note, write_note, create_dir, create_note, export_note,
+            set_vault, vault_tree, search_vault, read_note, write_note, create_dir, create_note,
             meta_read, meta_write, last_vault_get, last_vault_set, watch_vault, rename_entry, delete_entry,
             move_entry, import_md, import_pdfs, subjects_get, subjects_set, config_get, config_set,
             save_attachment, import_image, write_text_export

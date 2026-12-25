@@ -4,7 +4,8 @@
 import { Decoration, EditorView, WidgetType, type DecorationSet } from "@codemirror/view";
 import { StateField, type EditorState, type Range } from "@codemirror/state";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
-import { COLS_RE, TableWidget, editorEnv, tableTheme } from "./tables";
+import { TableWidget, editorEnv, tableTheme } from "./tables";
+import { COLS_RE } from "./tableModel";
 import { MathWidget, findMath } from "./mathPreview";
 import { fmEnd } from "./fmfield";
 import { chartSvg } from "./chart";

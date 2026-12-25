@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
 
 
 export type Node = {
@@ -20,16 +20,6 @@ export type VaultConfig = {
   version: 1; estudios: "universidad" | "instituto" | "libre";
   fuente: "display" | "serif"; tamano: number; ancho: number;
   funciones: Record<Feature, boolean>;
-};
-
-
-export type SubjectConfig = {
-  profesor: string;
-  creditos: string;
-  cuatrimestre: string;
-  color: string;
-  descripcion: string;
-  examenes: Record<string, string>;
 };
 
 
@@ -91,15 +81,6 @@ export const api = {
     } finally {
       unlisten();
     }
-  },
-  exportNote: async (path: string, format: "md" | "html", suggested: string) => {
-    const dest = await save({
-      defaultPath: `${suggested}.${format}`,
-      filters: [{ name: format.toUpperCase(), extensions: [format] }],
-    });
-    if (!dest) return null;
-    await invoke("export_note", { path, dest, format });
-    return dest;
   },
   watchVault: () => invoke<void>("watch_vault"),
   rename: (path: string, newName: string) => invoke<string>("rename_entry", { path, newName }),

@@ -1,0 +1,105 @@
+// Métodos de `ws`: diálogos, menús, emojis e inserciones.
+import { api } from "../api";
+import { readProps } from "../frontmatter";
+import type { MenuItem } from "../menu";
+import { findNode } from "./util";
+import type { Workspace, Tab, Dialog } from "../workspace.svelte";
+
+export const dialogs = {
+  ask(this: Workspace, label: string, placeholder = "", initial = ""): Promise<string | null> {
+    return new Promise((resolve) => {
+      this.dialog = { kind: "prompt", label, placeholder, initial, okText: "Aceptar", resolve: resolve as Dialog["resolve"] };
+    });
+  },
+
+  confirm(this: Workspace, label: string, okText = "Aceptar"): Promise<boolean> {
+    return new Promise((resolve) => {
+      this.dialog = { kind: "confirm", label, placeholder: "", initial: "", okText, resolve: resolve as Dialog["resolve"] };
+    });
+  },
+
+  answer(this: Workspace, value: string | boolean | null) {
+    const d = this.dialog;
+    this.dialog = null;
+    if (!d) return;
+    if (d.kind === "confirm") d.resolve(value === true);
+    else d.resolve(typeof value === "string" && value.trim() ? value.trim() : null);
+  },
+
+  showMenu(this: Workspace, e: MouseEvent, items: MenuItem[]) {
+    const h = items.reduce((n, i) => n + (i.separator ? 9 : 28), 12);
+    this.menu = {
+      x: Math.max(4, Math.min(e.clientX, window.innerWidth - 232)),
+      y: Math.max(4, Math.min(e.clientY, window.innerHeight - h - 8)),
+      items,
+    };
+  },
+
+  pickFolder(this: Workspace, path: string): Promise<string | null> {
+    return new Promise((resolve) => { this.picker = { path, resolve }; });
+  },
+
+  answerPicker(this: Workspace, v: string | null) {
+    const p = this.picker;
+    this.picker = null;
+    p?.resolve(v);
+  },
+
+  pickEmoji(this: Workspace, current = "", allowRemove = false): Promise<string | null> {
+    return new Promise((resolve) => { this.emoji = { current, allowRemove, resolve }; });
+  },
+
+  answerEmoji(this: Workspace, v: string | null) {
+    const e = this.emoji;
+    this.emoji = null;
+    e?.resolve(v);
+  },
+
+  async insertEmoji(this: Workspace) {
+    const v = this.view;
+    if (!v) return;
+    const e = await this.pickEmoji();
+    if (!e) return;
+    v.dispatch(v.state.replaceSelection(e));
+    v.focus();
+  },
+
+  async chooseIcon(this: Workspace, path: string, isDir: boolean, current: string | null) {
+    const e = await this.pickEmoji(current ?? "", !!current);
+    if (e === null) return;
+    await this.setIcon(path, isDir, e || null);
+  },
+
+  async setIcon(this: Workspace, path: string, isDir: boolean, emoji: string | null) {
+    await this.run(async () => {
+      if (isDir) await api.metaWrite(path, "icon.txt", emoji ?? "");
+      else await this.editNote(path, [["icono", emoji]]);
+      const node = findNode(this.tree, path);
+      if (node) node.icon = emoji;
+    });
+  },
+
+  iconOf(this: Workspace, t: Tab): string {
+    if (t.kind === "note") return readProps(t.content).icono || this.nodesByPath.get(t.path)?.icon || "";
+    return this.nodesByPath.get(this.folderOf(t.path) ?? "")?.icon || "";
+  },
+
+  insertTable(this: Workspace, rows = 3, cols = 3) {
+    const v = this.view;
+    if (!v) return;
+    const head = "| " + Array.from({ length: cols }, (_, i) => `Columna ${i + 1}`).join(" | ") + " |";
+    const sep = "| " + Array(cols).fill("---").join(" | ") + " |";
+    const row = "|" + "    |".repeat(cols);
+    const table = [head, sep, ...Array(rows).fill(row)].join("\n");
+    const line = v.state.doc.lineAt(v.state.selection.main.head);
+    const filled = line.text.trim() !== "";
+    const prefix = filled ? "\n\n" : "";
+    const at = filled ? line.to : line.from;
+    v.dispatch({
+      changes: { from: at, insert: `${prefix}${table}\n` },
+      selection: { anchor: at + prefix.length + 2 },
+      scrollIntoView: true,
+    });
+    v.focus();
+  },
+};

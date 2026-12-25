@@ -1,6 +1,7 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { Facet } from "@codemirror/state";
 import katex from "katex";
+import { COLS_RE, MIN_W, MAX_W, DEF_W, CELL_PAD, sum, shrink, parseCols, splitRow, type TableOp, editTable } from "./tableModel";
 
 /** Lo que los widgets necesitan de la app; lo aporta Editor.svelte. */
 export type EditorEnv = {
@@ -11,55 +12,6 @@ export type EditorEnv = {
 export const editorEnv = Facet.define<EditorEnv, EditorEnv>({
   combine: (v) => v[0] ?? { path: () => "", image: (src) => src, open: () => {} },
 });
-
-export const COLS_RE = /^<!--\s*cols:\s*([\d,\s]+?)\s*-->\s*$/;
-const MIN_W = 48;
-const MAX_W = 520;
-const DEF_W = 140;
-const CELL_PAD = 28;
-
-const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
-
-function shrink(w: number[], avail: number): number[] {
-  if (avail <= 0 || sum(w) <= avail) return w;
-  const f = avail / sum(w);
-  const out = w.map((x) => Math.max(MIN_W, Math.floor(x * f)));
-  let over = sum(out) - avail;
-  for (let k = 0; over > 0 && k < 400; k++) {
-    let j = 0;
-    out.forEach((x, i) => { if (x > out[j]) j = i; });
-    if (out[j] <= MIN_W) break;
-    const cut = Math.min(over, out[j] - MIN_W);
-    out[j] -= cut;
-    over -= cut;
-  }
-  return out;
-}
-
-function parseCols(line: string): number[] | null {
-  const m = COLS_RE.exec(line);
-  if (!m) return null;
-  const w = m[1].split(",").map((x) => parseInt(x, 10)).filter((n) => n > 0);
-  return w.length ? w : null;
-}
-
-function splitRow(line: string): string[] {
-  let s = line.trim();
-  if (s.startsWith("|")) s = s.slice(1);
-  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
-  const cells: string[] = [];
-  let cur = "";
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === "\\" && s[i + 1] === "|") { cur += "|"; i++; }
-    else if (s[i] === "|") { cells.push(cur.trim()); cur = ""; }
-    else cur += s[i];
-  }
-  cells.push(cur.trim());
-  return cells;
-}
-
-// Dentro de una celda "|" va como "\\|" (también el ancho de imagen: ![alt\\|300](ruta))
-const rowText = (cells: string[]) => "| " + cells.map((c) => c.replace(/\|/g, "\\|")).join(" | ") + " |";
 
 const INLINE_RE = /(!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|`[^`]+`|(?<!\\)\$(?![\s$])[^$]*?[^\s\\$]\$|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/;
 
@@ -97,37 +49,6 @@ function inline(parent: HTMLElement, text: string, env: EditorEnv) {
   });
 }
 
-export type TableOp = "row" | "col" | "delRow" | "delCol" | "left" | "center" | "right";
-const ALIGN = { left: ":---", center: ":---:", right: "---:" };
-
-/**
- * Edita una tabla. `lines` = [cabecera, separador, ...filas]; `row` 0 es la cabecera.
- * Con `value` escribe primero la celda (row, col). Sin `op` solo cambia esa línea.
- */
-export function editTable(lines: string[], row: number, col: number, op: TableOp | null, value?: string): string[] {
-  const out = [...lines];
-  const at = row === 0 ? 0 : row + 1;
-  if (value !== undefined && out[at] !== undefined) {
-    const cells = splitRow(out[at]);
-    while (cells.length <= col) cells.push("");
-    const next = value.trim().replace(/\\\|/g, "|"); // "\|" tecleado = "|"; rowText lo vuelve a escapar
-    if (cells[col] !== next) {
-      cells[col] = next;
-      out[at] = rowText(cells);
-    }
-  }
-  if (!op) return out;
-  const [head, sep, ...rows] = out.map(splitRow);
-  const all = [head, sep, ...rows];
-  if (op === "col") { head.push(""); sep.push("---"); rows.forEach((r) => r.push("")); }
-  all.forEach((r) => { while (r.length < head.length) r.push(r === sep ? "---" : ""); });
-  if (op === "row") all.push(head.map(() => ""));
-  else if (op === "delRow") { if (row > 0) all.splice(row + 1, 1); }
-  else if (op === "delCol") { if (head.length > 1) all.forEach((r) => r.splice(col, 1)); }
-  else if (op !== "col") sep[col] = sep[col] === ALIGN[op] ? "---" : ALIGN[op];
-  return all.map(rowText);
-}
-
 const ICONS = {
   fit: "M4 5v14M20 5v14M8 12h8M10 9l-3 3 3 3M14 9l3 3-3 3",
   equal: "M4 5h16v14H4zM9.3 5v14M14.7 5v14",
@@ -143,14 +64,6 @@ const ICONS = {
 
 // Celda que debe seguir activa cuando CodeMirror recree el widget tras un cambio
 let resume: { view: EditorView; src: string; r: number; c: number; edit: boolean } | null = null;
-
-function cellOffset(line: string, col: number): number {
-  const pipes: number[] = [];
-  for (let i = 0; i < line.length; i++) if (line[i] === "|" && line[i - 1] !== "\\") pipes.push(i);
-  const leading = line.trimStart().startsWith("|");
-  const start = leading ? (pipes[col] ?? line.length - 1) + 1 : col === 0 ? 0 : (pipes[col - 1] ?? line.length - 1) + 1;
-  return Math.min(start + (line[start] === " " ? 1 : 0), line.length);
-}
 
 export class TableWidget extends WidgetType {
   constructor(readonly src: string) { super(); }
