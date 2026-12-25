@@ -5,6 +5,13 @@ export function canDrop(src: string, dest: string): boolean {
   return src.slice(0, src.lastIndexOf("/")) !== dest;
 }
 
+/** ¿La nota ya está en el grupo "id\nparcial"? Entonces soltarla no debe escribir nada. */
+export function sameGroup(n: { subject: string | null; parcial: string | null }, target: string): boolean {
+  const [subject, parcial] = target.split("\n");
+  if ((n.subject ?? "") !== subject) return false;
+  return !parcial || (parcial === "-" ? n.parcial === null : n.parcial === parcial);
+}
+
 export function dragsource(node: HTMLElement, getInfo: () => { path: string; label: string }) {
   let startX = 0;
   let startY = 0;
@@ -46,6 +53,13 @@ export function dragsource(node: HTMLElement, getInfo: () => { path: string; lab
     ws.drag.x = e.clientX;
     ws.drag.y = e.clientY;
     const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+    // Vista virtual: soltar una nota la asigna (no la mueve). Valor: "id\nparcial".
+    const assign = el?.closest<HTMLElement>("[data-dropassign]")?.dataset.dropassign;
+    const node = ws.nodesByPath.get(ws.drag.path);
+    if (assign !== undefined && node && !node.is_dir) {
+      ws.dropTarget = sameGroup(node, assign) ? null : assign;
+      return;
+    }
     const dest = el?.closest<HTMLElement>("[data-dropdir]")?.dataset.dropdir ?? null;
     ws.dropTarget = dest && canDrop(ws.drag.path, dest) ? dest : null;
   }
@@ -59,7 +73,12 @@ export function dragsource(node: HTMLElement, getInfo: () => { path: string; lab
     const swallow = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); };
     window.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-    if (src && dest) await ws.moveEntry(src, dest);
+    if (!src || !dest) return;
+    if (dest.includes("\n")) {
+      // parcial vacío = el de la carpeta; "-" = ninguno
+      const [subject, parcial] = dest.split("\n");
+      await ws.assignNote(src, subject || null, parcial === "-" ? null : parcial || undefined);
+    } else await ws.moveEntry(src, dest);
   }
 
   function key(e: KeyboardEvent) {

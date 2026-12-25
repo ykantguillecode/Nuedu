@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type SearchResult } from "./api";
   import { findNode, ws } from "./workspace.svelte";
+  import Icon from "./Icon.svelte";
 
   let { mode }: { mode: "search" | "favorites" | "tags" } = $props();
   let query = $state("");
@@ -10,7 +11,6 @@
   let error = $state("");
   let requestId = 0;
 
-  const title = $derived(mode === "search" ? "BÚSQUEDA" : mode === "favorites" ? "FAVORITOS" : "ETIQUETAS");
   const tags = $derived([...new Set(results.flatMap((result) => result.tags))].sort((a, b) => a.localeCompare(b)));
   const visibleResults = $derived(selectedTag ? results.filter((result) => result.tags.some((tag) => tag.toLowerCase() === selectedTag!.toLowerCase())) : results);
 
@@ -53,11 +53,10 @@
   }
 </script>
 
-<header>{title}{ws.vaultRoot ? ` · ${ws.vaultName}` : ""}</header>
 {#if mode === "search"}
   <div class="searchbox">
+    <Icon name="search" size={15} />
     <input bind:value={query} placeholder="Buscar en la bóveda…" aria-label="Buscar en la bóveda" />
-    <span>⌕</span>
   </div>
 {:else if mode === "tags"}
   <div class="tag-list">
@@ -73,13 +72,13 @@
     {#each favoriteNodes() as node (node.path)}
       <div class="item">
         <button class="result" onclick={() => openResult(node.path, node.is_dir)}>
-          <strong>{node.is_dir ? "▸ " : "▤ "}{node.name.replace(/\.md$/, "")}</strong>
+          <strong><Icon name={node.is_dir ? "files" : "file"} size={13} /> {node.name.replace(/\.md$/, "")}</strong>
           <span class="path">{ws.vaultRoot ? node.path.slice(ws.vaultRoot.length + 1) : node.path}</span>
         </button>
-        <button class="star" title="Quitar de favoritos" aria-label="Quitar {node.name} de favoritos" onclick={() => ws.toggleFavorite(node.path)}>★</button>
+        <button class="star" title="Quitar de favoritos" aria-label="Quitar {node.name} de favoritos" onclick={() => ws.toggleFavorite(node.path)}><Icon name="star" size={15} fill /></button>
       </div>
     {:else}
-      <p class="empty">Aún no hay favoritos. Márcalos con ☆ desde búsqueda o etiquetas.</p>
+      <p class="empty">Aún no hay favoritos. Márcalos con la estrella de cada nota.</p>
     {/each}
   {:else if loading}
     <p class="empty">{mode === "search" ? "Buscando…" : "Cargando etiquetas…"}</p>
@@ -101,15 +100,16 @@
           {#if result.excerpt}<span class="excerpt">{result.excerpt}</span>{/if}
           <span class="path">{ws.vaultRoot ? result.path.slice(ws.vaultRoot.length + 1) : result.path}</span>
         </button>
-        <button class="star" class:on={ws.favorites.includes(result.path)} title={ws.favorites.includes(result.path) ? "Quitar de favoritos" : "Añadir a favoritos"} aria-label={ws.favorites.includes(result.path) ? "Quitar de favoritos" : "Añadir a favoritos"} onclick={() => ws.toggleFavorite(result.path)}>{ws.favorites.includes(result.path) ? "★" : "☆"}</button>
+        {#if ws.has("favoritos")}
+        <button class="star" class:on={ws.favorites.includes(result.path)} title={ws.favorites.includes(result.path) ? "Quitar de favoritos" : "Añadir a favoritos"} aria-label={ws.favorites.includes(result.path) ? "Quitar de favoritos" : "Añadir a favoritos"} onclick={() => ws.toggleFavorite(result.path)}><Icon name="star" size={15} fill={ws.favorites.includes(result.path)} /></button>
+        {/if}
       </div>
     {/each}
   {/if}
 </div>
 
 <style>
-  header { padding: 10px 14px 6px; font-size: 11px; letter-spacing: .06em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
-  .searchbox { display: flex; align-items: center; margin: 5px 10px 10px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); }
+  .searchbox { display: flex; align-items: center; gap: 6px; margin: 0 10px 10px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); }
   .searchbox input { min-width: 0; flex: 1; padding: 7px 2px; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 12px; }
   .tag-list { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 10px 10px; }
   .tag { border: 1px solid var(--border); border-radius: 12px; padding: 3px 8px; color: var(--text); background: transparent; cursor: pointer; font: inherit; font-size: 12px; }

@@ -3,6 +3,7 @@
   import { contextmenu, tabMenu } from "./menu";
   import { wheelx } from "./actions";
   import EditorToolbar from "./EditorToolbar.svelte";
+  import Icon from "./Icon.svelte";
 
   let strip = $state<HTMLDivElement>();
   let canLeft = $state(false);
@@ -144,7 +145,7 @@
 
 <div class="bar">
   {#if canLeft}
-    <button class="arrow" aria-label="Pestañas anteriores" onclick={() => scrollDir(-1)}>‹</button>
+    <button class="arrow" aria-label="Pestañas anteriores" onclick={() => scrollDir(-1)}><Icon name="left" size={14} /></button>
   {/if}
 
   <div class="tabs" role="tablist" use:wheelx bind:this={strip} onscroll={update}>
@@ -165,37 +166,37 @@
         onkeydown={(e) => { if (e.key === "Enter") ws.activeId = t.id; }}
         onauxclick={(e) => { if (e.button === 1) ws.close(t.id); }}
       >
-        {#if ws.iconOf(t)}<span class="ico">{ws.iconOf(t)}</span>{/if}
+        {#if ws.iconOf(t)}<span class="ico">{ws.iconOf(t)}</span>{:else if t.kind === "home"}<Icon name="book" size={14} />{/if}
         <span class="label">{t.name}</span>
-        <button class="x" title="Cerrar (Ctrl+W)" onclick={(e) => { e.stopPropagation(); ws.close(t.id); }}>
-          {t.dirty ? "●" : "×"}
+        <button class="x" title="Cerrar (Ctrl+W)" aria-label="Cerrar {t.name}" onclick={(e) => { e.stopPropagation(); ws.close(t.id); }}>
+          <Icon name={t.dirty ? "dot" : "x"} size={13} />
         </button>
       </div>
     {/each}
   </div>
 
   {#if canRight}
-    <button class="arrow" aria-label="Pestañas siguientes" onclick={() => scrollDir(1)}>›</button>
+    <button class="arrow" aria-label="Pestañas siguientes" onclick={() => scrollDir(1)}><Icon name="right" size={14} /></button>
   {/if}
 
-  <EditorToolbar />
+  {#if ws.active?.kind === "note"}<EditorToolbar />{/if}
 </div>
 
 <style>
-  .bar { display: flex; height: 35px; background: var(--side); border-bottom: 1px solid var(--border); flex-shrink: 0; min-width: 0; }
+  .bar { display: flex; height: 36px; background: var(--side); border-bottom: 1px solid var(--border); flex-shrink: 0; min-width: 0; }
   .tabs { display: flex; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
   .tab { display: flex; align-items: center; gap: 6px; padding: 0 10px 0 14px; font-size: 13px; color: var(--muted); border-right: 1px solid var(--border); border-top: 2px solid transparent; cursor: pointer; white-space: nowrap; flex-shrink: 0; -webkit-user-select: none; user-select: none; }
   .tab * { -webkit-user-select: none; user-select: none; }
   .tab:hover { color: var(--text); }
-  .tab.active { background: var(--pane); color: #fff; border-top-color: var(--accent); }
+  .tab.active { background: var(--pane); color: var(--strong); border-top-color: var(--accent); }
   .tab.dragging { opacity: .5; }
   .tab.before { box-shadow: inset 2px 0 0 var(--accent); }
   .tab.after { box-shadow: inset -2px 0 0 var(--accent); }
-  .x { background: none; border: 0; color: inherit; width: 18px; height: 18px; border-radius: 4px; cursor: pointer; line-height: 1; }
-  .x:hover { background: #3a3d41; }
+  .x { display: grid; place-items: center; padding: 0; background: none; border: 0; color: inherit; width: 18px; height: 18px; border-radius: 4px; cursor: pointer; }
+  .x:hover { background: var(--raised-hover); }
 
-  .arrow { flex: none; width: 24px; display: grid; place-items: center; background: transparent; border: 0; border-radius: 0; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+  .arrow { flex: none; width: 24px; display: grid; place-items: center; padding: 0; background: transparent; border: 0; color: var(--muted); cursor: pointer; }
   .arrow:hover { background: #2a2d2e; color: var(--text); }
 
 </style>

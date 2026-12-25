@@ -1,24 +1,18 @@
 <script lang="ts">
-  import { api, type SubjectConfig } from "./api";
-  import { ws, findNode, collectNotes, countNotes } from "./workspace.svelte";
+  import { ws } from "./workspace.svelte";
   import Select from "./Select.svelte";
+  import Icon from "./Icon.svelte";
+  import { periodo } from "./menu";
+  import type { Parcial, Subject } from "./api";
 
-  let { dir }: { dir: string } = $props();
+  // El componente se recrea por pestaña ({#key}); los campos se guardan al confirmarlos (change).
+  let { id }: { id: string } = $props();
 
-  const empty = (): SubjectConfig => ({
-    profesor: "", creditos: "", cuatrimestre: "", color: "#0078d4", descripcion: "", examenes: {},
-  });
-  let cfg = $state<SubjectConfig>(empty());
-  let loaded = false;
-  let timer: ReturnType<typeof setTimeout>;
-
-  const node = $derived(findNode(ws.tree, dir));
-  const parciales = $derived((node?.children ?? []).filter((c) => c.is_dir));
-  const loose = $derived((node?.children ?? []).filter((c) => !c.is_dir));
-  const recent = $derived(
-    node ? collectNotes(node).sort((a, b) => b.modified - a.modified).slice(0, 6) : []
-  );
-  const title = $derived(node?.name ?? dir.split("/").pop() ?? "Asignatura");
+  const s = $derived(ws.subjectById(id));
+  const term = $derived(periodo());
+  const notes = $derived(ws.notesOf(id));
+  const loose = $derived(ws.notesOf(id, null));
+  const recent = $derived([...notes].sort((a, b) => b.modified - a.modified).slice(0, 6));
 
   const fields = [
     { key: "profesor", label: "Profesor/a", placeholder: "Nombre" },
@@ -26,26 +20,16 @@
     { key: "cuatrimestre", label: "Cuatrimestre", placeholder: "1.º cuatrimestre" },
   ] as const;
 
-  $effect(() => {
-    const d = dir;
-    loaded = false;
-    api.metaRead(d, "subject.json")
-      .then((raw) => { cfg = { ...empty(), ...(raw ? JSON.parse(raw) : {}) }; loaded = true; })
-      .catch(() => { cfg = empty(); loaded = true; });
-  });
+  const set = (patch: Partial<Omit<Subject, "id">>) => void ws.updateSubject(id, patch);
+  const setParcial = (p: Parcial, patch: Partial<Omit<Parcial, "id">>) => void ws.updateParcial(id, p.id, patch);
 
-  function save() {
-    if (!loaded) return;
-    clearTimeout(timer);
-    const json = JSON.stringify(cfg, null, 2);
-    timer = setTimeout(() => api.metaWrite(dir, "subject.json", json).catch(() => {}), 400);
-  }
-
-  function daysLeft(iso?: string): number | null {
+  function daysLeft(iso: string): number | null {
     if (!iso) return null;
-    return Math.ceil((new Date(iso + "T00:00:00").getTime() - Date.now()) / 86400000);
+    const today = new Date().setHours(0, 0, 0, 0);
+    const days = Math.round((new Date(iso + "T00:00:00").getTime() - today) / 86400000);
+    return Number.isNaN(days) ? null : days;
   }
-  function countdown(iso?: string) {
+  function countdown(iso: string) {
     const d = daysLeft(iso);
     if (d === null) return "";
     if (d > 1) return `Faltan ${d} días`;
@@ -53,153 +37,164 @@
     if (d === 0) return "Hoy";
     return "Pasado";
   }
+  const next = $derived(
+    (s?.parciales ?? [])
+      .filter((p) => (daysLeft(p.fecha) ?? -1) >= 0)
+      .sort((a, b) => a.fecha.localeCompare(b.fecha))[0]
+  );
+  const date = (iso: string) => new Date(iso + "T00:00:00").toLocaleDateString("es-ES", { day: "numeric", month: "long" });
+  const title = (name: string) => name.replace(/\.md$/, "");
 
-  const nextExam = $derived.by(() => {
-    const upcoming = Object.entries(cfg.examenes)
-      .map(([name, date]) => ({ name, date, d: daysLeft(date) }))
-      .filter((x) => x.d !== null && x.d >= 0)
-      .sort((a, b) => (a.d as number) - (b.d as number));
-    return upcoming[0] ?? null;
-  });
+  async function rename() {
+    const name = await ws.ask(`Renombrar «${s!.nombre}»`, "", s!.nombre);
+    if (name && (await ws.renameSubject(id, name))) {
+      const tab = ws.tabByPath(`asignatura:${id}`);
+      if (tab) tab.name = name;
+    }
+  }
+  async function remove() {
+    if (await ws.confirm(`¿Quitar la asignatura «${s!.nombre}»? Las notas y carpetas se conservan.`, "Quitar asignatura")) {
+      await ws.deleteSubject(id);
+    }
+  }
+  async function add() {
+    const name = await ws.ask(`Nombre del ${term.uno.toLowerCase()}`, `Ej. ${term.uno} ${s!.parciales.length + 1}`);
+    if (name) await ws.addParcial(id, name);
+  }
+  async function renameParcial(p: Parcial) {
+    const name = await ws.ask(`Renombrar «${p.nombre}»`, "", p.nombre);
+    if (name) setParcial(p, { nombre: name });
+  }
+  async function removeParcial(p: Parcial) {
+    if (await ws.confirm(`¿Quitar «${p.nombre}»? Las notas se conservan.`, "Quitar")) await ws.deleteParcial(id, p.id);
+  }
 </script>
 
-<div class="home" style:--subj={cfg.color}>
-  <header>
-    <div>
-      <h1>{title}</h1>
-      {#if nextExam}
-        <p class="next">Próximo examen: <b>{nextExam.name}</b> · {nextExam.date} · {countdown(nextExam.date)}</p>
-      {:else}
-        <p class="next muted">Sin exámenes programados</p>
-      {/if}
-    </div>
-    <div class="quick">
-      <button onclick={() => node && ws.newDir(node)}>+ Parcial</button>
-      <button onclick={() => ws.newNote(dir)}>+ Nota</button>
-      <button onclick={() => ws.importPdf(dir)}>Importar PDF</button>
-    </div>
-  </header>
-
-  <section class="card info">
-    {#each fields as f (f.key)}
-      <label>{f.label}
-        <input
-          value={cfg[f.key]}
-          placeholder={f.placeholder}
-          oninput={(e) => { cfg[f.key] = e.currentTarget.value; save(); }}
-        />
-      </label>
-    {/each}
-    <label>Color
-      <input type="color" value={cfg.color} oninput={(e) => { cfg.color = e.currentTarget.value; save(); }} />
-    </label>
-    <label class="wide">Descripción y objetivos
-      <textarea
-        rows="3"
-        value={cfg.descripcion}
-        placeholder="Temario, criterios de evaluación, enlaces útiles…"
-        oninput={(e) => { cfg.descripcion = e.currentTarget.value; save(); }}
-      ></textarea>
-    </label>
-  </section>
-
-  <h2>Parciales</h2>
-  {#if parciales.length === 0}
-    <p class="muted">Aún no hay parciales. Crea uno con «+ Parcial».</p>
-  {/if}
-  <div class="grid">
-    {#each parciales as p (p.path)}
-      <section class="card parcial" data-dropdir={p.path} class:drop={ws.dropTarget === p.path}>
-        <div class="ph">
-          <h3>{p.name}</h3>
-          <span class="badge">{countNotes(p)} notas</span>
-        </div>
-        <label class="date">Fecha del examen
-          <input
-            type="date"
-            value={cfg.examenes[p.name] ?? ""}
-            onchange={(e) => { cfg.examenes[p.name] = e.currentTarget.value; save(); }}
-          />
-        </label>
-        {#if cfg.examenes[p.name]}<p class="cd">{countdown(cfg.examenes[p.name])}</p>{/if}
-        <ul>
-          {#each collectNotes(p) as n (n.path)}
-            <li><button onclick={() => ws.open(n.path)}>{n.name.replace(/\.md$/, "")}</button></li>
-          {:else}
-            <li class="muted">Sin notas</li>
-          {/each}
-        </ul>
-        <div class="row">
-          <button onclick={() => ws.newNote(p.path)}>+ Nota</button>
-          <button onclick={() => ws.importPdf(p.path)}>Importar PDF</button>
-        </div>
-      </section>
-    {/each}
-  </div>
-
-    {#if loose.length}
-    <h2>Notas sueltas</h2>
-    <ul class="plain">
-      {#each loose as n (n.path)}
-        <li>
-          <button onclick={() => ws.open(n.path)}>{n.name.replace(/\.md$/, "")}</button>
-          {#if parciales.length}
-            <span class="assign">
-              <Select
-                value=""
-                label="Asignar a parcial…"
-                options={parciales.map((p) => ({ value: p.path, label: p.name }))}
-                onchange={(v) => ws.moveEntry(n.path, v)}
-              />
-            </span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
-
-  <h2>Recientes</h2>
-  <ul class="plain">
-    {#each recent as n (n.path)}
-      <li>
-        <button onclick={() => ws.open(n.path)}>{n.name.replace(/\.md$/, "")}</button>
-        <span class="muted">{new Date(n.modified * 1000).toLocaleDateString("es-ES")}</span>
-      </li>
+{#snippet list(items: typeof notes)}
+  <ul>
+    {#each items as n (n.path)}
+      <li><button class="link" onclick={() => ws.open(n.path)}>{n.icon ? `${n.icon} ` : ""}{title(n.name)}</button></li>
     {:else}
-      <li class="muted">Todavía no hay notas</li>
+      <li class="muted">Sin notas</li>
     {/each}
   </ul>
-</div>
+{/snippet}
+
+{#if s}
+  <div class="home" style:--subj={s.color}>
+    <header>
+      <div class="head">
+        <h1>{s.nombre}</h1>
+        <p class="muted">
+          {#if next}Próximo examen: <b>{next.nombre}</b> · {date(next.fecha)} · <span class="cd">{countdown(next.fecha)}</span>
+          {:else}Sin exámenes programados{/if}
+        </p>
+      </div>
+      <div class="actions">
+        <button class="btn primary" onclick={() => ws.newSubjectNote(id)}><Icon name="note" size={15} />Nota</button>
+        <button class="btn" onclick={add}><Icon name="plus" size={15} />{term.uno}</button>
+        <button class="icon-btn" title="Renombrar asignatura" aria-label="Renombrar asignatura" onclick={rename}><Icon name="edit" /></button>
+        <button class="icon-btn" title="Quitar asignatura" aria-label="Quitar asignatura" onclick={remove}><Icon name="trash" /></button>
+      </div>
+    </header>
+
+    <h2>{term.varios}</h2>
+    {#if s.parciales.length === 0}
+      <p class="muted">Aún no hay {term.varios.toLowerCase()}. Añade uno para poner fecha de examen y agrupar notas.</p>
+    {/if}
+    <div class="grid">
+      {#each s.parciales as p (p.id)}
+        {@const own = ws.notesOf(id, p.id)}
+        <section class="card parcial" class:drop={ws.dropTarget === `${id}\n${p.id}`} data-dropassign="{id}&#10;{p.id}" data-dropdir={ws.abs(p.carpeta) ?? ws.abs(s.carpeta) ?? ws.vaultRoot}>
+          <div class="ph">
+            <h3>{p.nombre}</h3>
+            <button class="icon-btn sm" title="Renombrar" aria-label="Renombrar {p.nombre}" onclick={() => renameParcial(p)}><Icon name="edit" size={14} /></button>
+            <button class="icon-btn sm" title="Quitar" aria-label="Quitar {p.nombre}" onclick={() => removeParcial(p)}><Icon name="trash" size={14} /></button>
+          </div>
+          <div class="when">
+            <input type="date" aria-label="Fecha del examen de {p.nombre}" value={p.fecha} onchange={(e) => setParcial(p, { fecha: e.currentTarget.value })} />
+            <span class="cd">{countdown(p.fecha)}</span>
+          </div>
+          {@render list(own)}
+          <button class="btn add" onclick={() => ws.newSubjectNote(id, p.id)}><Icon name="note" size={15} />Nueva nota</button>
+        </section>
+      {/each}
+    </div>
+
+    {#if loose.length}
+      <h2>Sin {term.uno.toLowerCase()}</h2>
+      <ul>
+        {#each loose as n (n.path)}
+          <li>
+            <button class="link" onclick={() => ws.open(n.path)}>{title(n.name)}</button>
+            {#if s.parciales.length}
+              <span class="assign">
+                <Select value="" label="Asignar a…" options={s.parciales.map((p) => ({ value: p.id, label: p.nombre }))} onchange={(v) => ws.assignNote(n.path, id, v)} />
+              </span>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <h2>Recientes</h2>
+    <ul>
+      {#each recent as n (n.path)}
+        <li>
+          <button class="link" onclick={() => ws.open(n.path)}>{title(n.name)}</button>
+          <span class="muted">{new Date(n.modified * 1000).toLocaleDateString("es-ES")}</span>
+        </li>
+      {:else}
+        <li class="muted">Todavía no hay notas</li>
+      {/each}
+    </ul>
+
+    <h2>Ficha</h2>
+    <section class="card info">
+      {#each fields as f (f.key)}
+        <label>{f.label}
+          <input value={s[f.key]} placeholder={f.placeholder} onchange={(e) => set({ [f.key]: e.currentTarget.value })} />
+        </label>
+      {/each}
+      <label>Color
+        <input type="color" value={s.color || "#0078d4"} onchange={(e) => set({ color: e.currentTarget.value })} />
+      </label>
+      <label class="wide">Descripción y objetivos
+        <textarea rows="3" value={s.descripcion} placeholder="Temario, criterios de evaluación, enlaces útiles…" onchange={(e) => set({ descripcion: e.currentTarget.value })}></textarea>
+      </label>
+    </section>
+  </div>
+{:else}
+  <p class="home muted">Esta asignatura ya no existe.</p>
+{/if}
 
 <style>
-  .home { height: 100%; overflow: auto; padding: 28px 36px 48px; max-width: 1000px; margin: 0 auto; box-sizing: border-box; }
-  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-left: 4px solid var(--subj); padding-left: 16px; margin-bottom: 20px; }
-  h1 { margin: 0; font-size: 28px; color: #fff; font-weight: 650; }
-  h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 28px 0 10px; font-weight: 600; }
-  h3 { margin: 0; font-size: 15px; color: #fff; }
-  .next { margin: 6px 0 0; font-size: 13px; }
+  .home { height: 100%; overflow: auto; padding: 28px clamp(16px, 4vw, 36px) 48px; max-width: 1000px; margin: 0 auto; box-sizing: border-box; }
+  header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px 16px; border-left: 4px solid var(--subj); padding-left: 16px; }
+  .head { min-width: 0; }
+  h1 { margin: 0; font-size: 28px; color: var(--strong); font-weight: 650; overflow-wrap: anywhere; }
+  header p { margin: 6px 0 0; }
+  h2 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 28px 0 10px; font-weight: 600; }
+  h3 { flex: 1; min-width: 0; margin: 0; font-size: 15px; color: var(--strong); overflow-wrap: anywhere; }
   .muted { color: var(--muted); font-size: 13px; }
-  .quick { display: flex; gap: 6px; flex-wrap: wrap; }
-  button { cursor: pointer; }
-  .quick button, .row button { background: #26292d; border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font-size: 12px; }
-  .quick button:hover, .row button:hover { background: #33373c; }
+  .cd { color: var(--strong); font-size: 12px; }
+  .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .card { background: var(--side); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
-  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .wide { grid-column: 1 / -1; }
-  input, textarea { background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 6px 8px; font: inherit; font-size: 13px; }
-  input[type="color"] { padding: 0; height: 30px; width: 60px; }
+  input, textarea { min-width: 0; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 6px 8px; font-size: 13px; }
+  input[type="color"] { padding: 2px; height: 32px; width: 60px; }
   textarea { resize: vertical; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
   .parcial { display: flex; flex-direction: column; gap: 10px; border-top: 3px solid var(--subj); }
-  .ph { display: flex; justify-content: space-between; align-items: center; }
-  .badge { font-size: 11px; background: #26292d; border-radius: 10px; padding: 2px 8px; color: var(--muted); }
-  .cd { margin: 0; font-size: 12px; color: var(--subj); }
-  .parcial ul, .plain { list-style: none; margin: 0; padding: 0; }
-  .parcial li button, .plain li button { background: none; border: 0; color: var(--text); padding: 3px 0; font-size: 13px; text-align: left; }
-  .parcial li button:hover, .plain li button:hover { color: #fff; text-decoration: underline; }
-  .plain li { display: flex; gap: 12px; align-items: baseline; }
-  .row { display: flex; gap: 6px; margin-top: auto; }
   .parcial.drop { outline: 2px dashed var(--subj); outline-offset: -2px; }
-  .assign { width: 190px; }
+  .ph { display: flex; align-items: center; gap: 2px; }
+  .when { display: flex; align-items: center; gap: 10px; }
+  .add { margin-top: auto; align-self: flex-start; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 12px; align-items: center; min-height: 26px; }
+  .link { background: none; border: 0; padding: 2px 0; font-size: 13px; text-align: left; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+  .link:hover { color: var(--strong); text-decoration: underline; }
+  .assign { width: 180px; }
 </style>

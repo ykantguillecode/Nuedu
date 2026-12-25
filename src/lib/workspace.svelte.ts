@@ -811,7 +811,29 @@ class Workspace {
   }
 
 
+  /** Copia imágenes soltadas a adjuntos/ y las inserta en la nota abierta. */
+  async importImages(paths: string[]) {
+    const note = this.active?.kind === "note" ? this.active.path : null;
+    if (!note || !this.view) {
+      this.status = "Abre una nota antes de soltar imágenes";
+      return;
+    }
+    await this.run(async () => {
+      const rels: string[] = [];
+      for (const p of paths) rels.push(await api.importImage(p, note));
+      if (this.activePath !== note || !this.view) {
+        this.status = "Imágenes guardadas en adjuntos/, sin insertar: cambiaste de nota";
+        return;
+      }
+      (await import("./blocks")).insertImages(this.view, rels);
+    });
+  }
+
   async importDropped(paths: string[], dir: string | null) {
+    const images = paths.filter((p) => /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(p));
+    if (images.length) await this.importImages(images);
+    paths = paths.filter((p) => !images.includes(p));
+    if (!paths.length) return;
     const d = dir ?? this.targetDir;
     if (!d) {
       this.status = "Abre una carpeta antes de soltar archivos";
@@ -844,7 +866,7 @@ class Workspace {
       if (failed.length) {
         parts.push(`${failed.length} PDF con error: ${failed.map((r) => `${r.file} (${r.error})`).join("; ")}`);
       }
-      if (skipped) parts.push(`${skipped} archivo(s) ignorados: solo .pdf y .md`);
+      if (skipped) parts.push(`${skipped} archivo(s) ignorados: solo .pdf, .md e imágenes`);
       this.status = parts.join(" · ");
     });
   }

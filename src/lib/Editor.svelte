@@ -39,8 +39,8 @@
 
   // `fuente: serif|display` en el frontmatter manda sobre el valor de la bóveda (--note-font)
   const NOTE_FONTS: Record<string, string> = {
-    serif: "'Source Serif 4 Variable', Georgia, serif; font-variation-settings: normal",
-    display: "'Inter Variable'",
+    serif: "'Source Serif 4 Variable', Georgia, serif; --note-opsz: normal",
+    display: "'Inter Variable'; --note-opsz: 'opsz' 32",
   };
   const noteFont = EditorView.editorAttributes.compute(["doc"], (state): Record<string, string> => {
     const font = NOTE_FONTS[readProps(state.sliceDoc(0, fmEnd(state))).fuente];
@@ -71,6 +71,7 @@
       "&.cm-focused": { outline: "none" },
       ".cm-scroller": {
         fontFamily: 'var(--note-font, "Inter Variable"), system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
+        fontVariationSettings: "var(--note-opsz, 'opsz' 32)",
         lineHeight: "1.7",
         overflow: "auto",
         minWidth: "0",

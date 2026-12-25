@@ -70,21 +70,21 @@
 <style>
   dialog { background: var(--side); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; width: min(420px, 92vw); box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
   dialog::backdrop { background: rgba(0, 0, 0, .55); }
-  h3 { margin: 0 0 10px; font-size: 15px; color: #fff; }
+  h3 { margin: 0 0 10px; font-size: 15px; color: var(--strong); }
   h4 { margin: 12px 0 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  input { box-sizing: border-box; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: #fff; padding: 7px 10px; font: inherit; font-size: 13px; }
+  input { box-sizing: border-box; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--strong); padding: 7px 10px; font: inherit; font-size: 13px; }
   input:focus { outline: none; border-color: var(--accent); }
   .search { width: 100%; }
   .scroll { max-height: 280px; overflow: auto; margin: 6px 0 10px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 2px; }
   .e { font-size: 22px; height: 38px; background: none; border: 0; border-radius: 8px; cursor: pointer; }
-  .e:hover { background: #33373c; }
+  .e:hover { background: var(--raised-hover); }
   .e.cur { outline: 2px solid var(--accent); }
   .custom { display: flex; gap: 6px; margin-bottom: 12px; }
   .custom input { flex: 1; }
   .btns { display: flex; justify-content: flex-end; gap: 8px; }
-  button:not(.e) { background: #26292d; border: 1px solid var(--border); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; color: inherit; }
-  button:not(.e):hover { background: #33373c; }
-  .danger { color: #f48771; }
+  button:not(.e) { background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; color: inherit; }
+  button:not(.e):hover { background: var(--raised-hover); }
+  .danger { color: var(--danger-text); }
   p { color: var(--muted); font-size: 13px; }
 </style>

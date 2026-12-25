@@ -40,11 +40,11 @@
   dialog::backdrop { background: rgba(0, 0, 0, .55); }
   label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
   p { margin: 0; font-size: 14px; line-height: 1.5; }
-  input { background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: #fff; padding: 8px 10px; font: inherit; font-size: 14px; }
+  input { background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--strong); padding: 8px 10px; font: inherit; font-size: 14px; }
   input:focus { outline: none; border-color: var(--accent); }
   .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-  button { background: #26292d; border: 1px solid var(--border); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; }
-  button:hover { background: #33373c; }
-  .ok { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .ok.danger { background: #a1260d; border-color: #a1260d; }
+  button { background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; }
+  button:hover { background: var(--raised-hover); }
+  .ok { background: var(--accent); border-color: var(--accent); color: var(--strong); }
+  .ok.danger { background: var(--danger); border-color: var(--danger); }
 </style>

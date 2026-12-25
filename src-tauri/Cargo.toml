@@ -1,9 +1,10 @@
 [package]
 name = "nuedu"
 version.workspace = true
-description = "A Tauri App"
-authors = ["you"]
+description = "App de apuntes para estudiantes"
+authors = ["ykantguillecode"]
 edition.workspace = true
+license.workspace = true
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

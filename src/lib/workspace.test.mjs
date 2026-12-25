@@ -35,6 +35,7 @@ globalThis.fakeApi = {
     return p;
   },
   tree: async () => [],
+  importImage: async () => { throw new Error("no debe copiar sin nota abierta"); },
   subjectsGet: async () => [],
 };
 
@@ -80,4 +81,22 @@ test("asignar nota edita el frontmatter", async () => {
   assert.equal(files.get("/v/n.md"), "---\nasignatura: Física\nparcial: P1\n---\ntexto\n");
   await ws.assignNote("/v/n.md", null, null);
   assert.match(files.get("/v/n.md"), /asignatura: ninguna\nparcial: ninguno/);
+});
+
+test("soltar una imagen sin nota abierta no copia nada", async () => {
+  const { ws } = await import("./workspace.svelte.ts");
+  ws.tabs = [];
+  ws.activeId = null;
+  await ws.importDropped(["/tmp/foto.PNG"], null);
+  assert.equal(ws.status, "Abre una nota antes de soltar imágenes");
+});
+
+test("soltar en el grupo actual no reasigna", async () => {
+  const { sameGroup } = await import("./dnd.ts");
+  const n = { subject: "bio", parcial: "p1" };
+  assert.ok(sameGroup(n, "bio\n"));
+  assert.ok(sameGroup(n, "bio\np1"));
+  assert.ok(!sameGroup(n, "bio\n-"));
+  assert.ok(!sameGroup(n, "\n"));
+  assert.ok(sameGroup({ subject: null, parcial: null }, "\n"));
 });

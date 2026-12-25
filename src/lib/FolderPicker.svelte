@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ws } from "./workspace.svelte";
   import type { Node } from "./api";
+  import Icon from "./Icon.svelte";
 
   type Opt = { path: string; label: string; depth: number; disabled: boolean };
   let el: HTMLDialogElement;
@@ -42,7 +43,7 @@
     <div class="list">
       {#each options as o (o.path)}
         <button disabled={o.disabled} style:padding-left="{o.depth * 16 + 10}px" onclick={() => ws.answerPicker(o.path)}>
-          {o.depth === 0 ? "" : "📁 "}{o.label}
+          {#if o.depth}<Icon name="files" size={14} /> {/if}{o.label}
         </button>
       {:else}
         <p>Sin resultados</p>
@@ -55,14 +56,14 @@
 <style>
   dialog { background: var(--side); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; width: 420px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
   dialog::backdrop { background: rgba(0, 0, 0, .55); }
-  h3 { margin: 0 0 10px; font-size: 15px; color: #fff; }
-  input { width: 100%; box-sizing: border-box; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: #fff; padding: 7px 10px; font: inherit; font-size: 13px; }
+  h3 { margin: 0 0 10px; font-size: 15px; color: var(--strong); }
+  input { width: 100%; box-sizing: border-box; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--strong); padding: 7px 10px; font: inherit; font-size: 13px; }
   input:focus { outline: none; border-color: var(--accent); }
   .list { margin: 10px 0; max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
   .list button { text-align: left; background: none; border: 0; color: inherit; height: 28px; font-size: 13px; cursor: pointer; border-radius: 5px; }
-  .list button:hover:not(:disabled) { background: var(--accent); color: #fff; }
+  .list button:hover:not(:disabled) { background: var(--accent); color: var(--strong); }
   .list button:disabled { opacity: .35; cursor: default; }
   p { color: var(--muted); font-size: 13px; padding: 8px 10px; }
   .btns { display: flex; justify-content: flex-end; }
-  .btns button { background: #26292d; border: 1px solid var(--border); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; color: inherit; }
+  .btns button { background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; color: inherit; }
 </style>
