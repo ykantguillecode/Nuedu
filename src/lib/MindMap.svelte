@@ -3,6 +3,7 @@
   import { EditorView } from "@codemirror/view";
   import { ws } from "./workspace.svelte";
   import { splitFm } from "./frontmatter";
+  import Icon from "./Icon.svelte";
 
   type MNode = { key: string; text: string; level: number; pos: number; children: MNode[]; branch: number };
   type Laid = {
@@ -310,14 +311,14 @@
     <div class="chip">Esquema · {tab.name}</div>
 
     <div class="ctrls">
-      <button title="Acercar" aria-label="Acercar" onclick={() => zoomAt(1.25, cw / 2, ch / 2)}>+</button>
-      <button title="Alejar" aria-label="Alejar" onclick={() => zoomAt(0.8, cw / 2, ch / 2)}>−</button>
-      <button title="Ajustar a la vista" aria-label="Ajustar a la vista" onclick={fit}>⤢</button>
+      <button title="Acercar" aria-label="Acercar" onclick={() => zoomAt(1.25, cw / 2, ch / 2)}><Icon name="plus" size={16} /></button>
+      <button title="Alejar" aria-label="Alejar" onclick={() => zoomAt(0.8, cw / 2, ch / 2)}><Icon name="minus" size={16} /></button>
+      <button title="Ajustar a la vista" aria-label="Ajustar a la vista" onclick={fit}><Icon name="fit" size={16} /></button>
       <span class="sep"></span>
-      <button title="Expandir todo" aria-label="Expandir todo" onclick={expandAll}>⊞</button>
-      <button title="Contraer ramas" aria-label="Contraer ramas" onclick={collapseAll}>⊟</button>
+      <button title="Expandir todo" aria-label="Expandir todo" onclick={expandAll}><Icon name="expand" size={16} /></button>
+      <button title="Contraer ramas" aria-label="Contraer ramas" onclick={collapseAll}><Icon name="collapse" size={16} /></button>
       <span class="sep"></span>
-      <button title="Cerrar (Esc)" aria-label="Cerrar esquema" onclick={() => (ws.showMap = false)}>✕</button>
+      <button title="Cerrar (Esc)" aria-label="Cerrar esquema" onclick={() => (ws.showMap = false)}><Icon name="x" size={16} /></button>
     </div>
 
     <div class="hint">
@@ -353,7 +354,7 @@
     display: flex;
     align-items: center;
     padding: 0 12px;
-    background: #26292d;
+    background: var(--raised);
     border: 1.5px solid var(--c);
     border-radius: 9px;
     color: #dddddd;
@@ -381,7 +382,7 @@
     padding: 0;
     display: grid;
     place-items: center;
-    background: #26292d;
+    background: var(--raised);
     border: 1.5px solid var(--c);
     border-radius: 50%;
     color: #bbbbbb;
@@ -389,14 +390,14 @@
     line-height: 1;
     cursor: pointer;
   }
-  .tog:hover { background: var(--c); color: #fff; }
+  .tog:hover { background: var(--c); color: var(--strong); }
 
   .chip {
     position: absolute;
     top: 12px;
     left: 12px;
     padding: 5px 12px;
-    background: #26292d;
+    background: var(--raised);
     border: 1px solid var(--border);
     border-radius: 8px;
     font-size: 12px;
@@ -414,7 +415,7 @@
     flex-direction: column;
     gap: 2px;
     padding: 4px;
-    background: #26292d;
+    background: var(--raised);
     border: 1px solid var(--border);
     border-radius: 10px;
   }
@@ -430,7 +431,7 @@
     font-size: 16px;
     cursor: pointer;
   }
-  .ctrls button:hover { background: #3a3d41; color: #fff; }
+  .ctrls button:hover { background: var(--raised-hover); color: var(--strong); }
   .sep { height: 1px; background: var(--border); margin: 3px 4px; }
   .hint {
     position: absolute;

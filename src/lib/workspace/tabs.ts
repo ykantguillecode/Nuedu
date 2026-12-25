@@ -1,0 +1,166 @@
+// Métodos de `ws`: pestañas y guardado.
+import { api, NOT_FOUND, type Subject } from "../api";
+import { external } from "../external";
+import { lastSeg, stem, HOME, titleMatches, noteTab } from "./util";
+import type { Workspace, Tab } from "../workspace.svelte";
+
+export const tabs = {
+  async open(this: Workspace, path: string) {
+    await this.run(async () => {
+      let t = this.tabByPath(path);
+      if (!t) {
+        const content = await api.read(path);
+        // Otra llamada pudo abrirla mientras se leía.
+        if (!this.tabByPath(path)) this.tabs.push(noteTab(this.nextId++, path, content));
+        t = this.tabByPath(path)!;
+      }
+      this.activeId = t.id;
+      if (this.compact) this.showSide = false;
+    });
+  },
+
+  homeTab(this: Workspace, s: Subject): Tab {
+    return { id: this.nextId++, path: HOME + s.id, name: s.nombre, content: "", saved: "", dirty: false, sync: false, kind: "home" };
+  },
+
+  /** Acepta id, `asignatura:<id>` o la carpeta (absoluta) asociada. */
+  openHome(this: Workspace, ref: string) {
+    const s = this.findSubject(ref);
+    if (!s) { this.status = "Esa carpeta no es una asignatura"; return; }
+    let t = this.tabByPath(HOME + s.id);
+    if (!t) {
+      this.tabs.push(this.homeTab(s));
+      t = this.tabByPath(HOME + s.id)!;
+    }
+    this.activeId = t.id;
+    if (this.compact) this.showSide = false;
+  },
+
+  setContent(this: Workspace, id: number, text: string) {
+    const tab = this.byId(id);
+    if (!tab || tab.kind !== "note") return;
+    tab.content = text;
+    tab.dirty = true;
+    this.status = "Editando…";
+    clearTimeout(this.saveTimers.get(id));
+    this.saveTimers.set(id, setTimeout(() => this.saveNow(id), 600));
+    clearTimeout(this.titleTimers.get(id));
+    this.titleTimers.set(id, setTimeout(() => this.syncTitle(id), 1500));
+  },
+
+  /** Guardados encadenados por pestaña; false si no se pudo escribir. */
+  saveNow(this: Workspace, id: number): Promise<boolean> {
+    clearTimeout(this.saveTimers.get(id));
+    this.saveTimers.delete(id);
+    const prev = this.saveChains.get(id) ?? Promise.resolve(true);
+    const next = prev.then(() => this.write(id));
+    this.saveChains.set(id, next);
+    return next;
+  },
+
+  /** Guarda hasta que no queden cambios (se puede teclear durante una escritura). */
+  async saveAll(this: Workspace, id: number): Promise<boolean> {
+    do {
+      if (!(await this.saveNow(id))) return false;
+    } while (this.byId(id)?.dirty);
+    return true;
+  },
+
+  async write(this: Workspace, id: number): Promise<boolean> {
+    await this.moving;
+    const tab = this.byId(id);
+    if (!tab || tab.kind !== "note" || !tab.dirty) return true;
+    const snapshot = tab.content;
+    try {
+      // Borrada fuera de la app: no hay conflicto, write la recrea.
+      const disk = await api.read(tab.path).catch((e) => {
+        if (String(e).includes(NOT_FOUND)) return tab.saved;
+        throw e;
+      });
+      let conflict = "";
+      if (disk !== tab.saved && disk !== snapshot) {
+        conflict = await this.writeConflict(tab.path, disk);
+        tab.saved = disk;
+      }
+      await api.write(tab.path, snapshot);
+      tab.saved = snapshot;
+      if (tab.content === snapshot) tab.dirty = false;
+      this.status = conflict
+        ? `«${tab.name}» cambió fuera de Nuedu: la otra versión está en «${conflict}»`
+        : "Guardado";
+      if (conflict) await this.refresh().catch(() => {});
+      return true;
+    } catch (e) {
+      this.status = `No se pudo guardar «${tab.name}»: ${e}`;
+      return false;
+    }
+  },
+
+  async writeConflict(this: Workspace, path: string, content: string): Promise<string> {
+    const dir = path.slice(0, path.lastIndexOf("/"));
+    for (let i = 1; ; i++) {
+      const name = `${stem(path)} (conflicto${i > 1 ? ` ${i}` : ""})`;
+      let copy: string;
+      try {
+        copy = await api.createNote(dir, name);
+      } catch (e) {
+        if (i < 50 && String(e).includes("Ya existe")) continue;
+        throw e;
+      }
+      await api.write(copy, content);
+      return lastSeg(copy);
+    }
+  },
+
+  async close(this: Workspace, id: number) {
+    if (!(await this.saveAll(id))) {
+      const t = this.byId(id);
+      if (!t || !(await this.confirm(`No se pudo guardar «${t.name}». ¿Cerrar y perder los cambios?`, "Descartar cambios"))) return;
+    }
+    this.drop(id);
+  },
+
+  /** Quita la pestaña sin guardar. */
+  drop(this: Workspace, id: number) {
+    clearTimeout(this.saveTimers.get(id));
+    clearTimeout(this.titleTimers.get(id));
+    this.saveChains.delete(id);
+    const i = this.tabs.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    this.tabs.splice(i, 1);
+    this.editorStates.delete(id);
+    if (this.activeId === id) this.activeId = this.tabs[Math.min(i, this.tabs.length - 1)]?.id ?? null;
+  },
+
+  async closeOthers(this: Workspace, id: number) {
+    for (const t of [...this.tabs]) if (t.id !== id) await this.close(t.id);
+    this.activeId = id;
+  },
+
+  async closeAll(this: Workspace) {
+    for (const t of [...this.tabs]) await this.close(t.id);
+  },
+
+  cycle(this: Workspace, dir: 1 | -1) {
+    const n = this.tabs.length;
+    if (n < 2) return;
+    const i = this.tabs.findIndex((t) => t.id === this.activeId);
+    this.activeId = this.tabs[(i + dir + n) % n].id;
+  },
+
+  reloadFromDisk(this: Workspace, t: Tab, text: string) {
+    t.content = text;
+    t.saved = text;
+    t.dirty = false;
+    t.sync = titleMatches(text, t.path);
+    if (t.id === this.activeId && this.view) {
+      this.view.dispatch({
+        changes: { from: 0, to: this.view.state.doc.length, insert: text },
+        annotations: [external.of(true)],
+      });
+    } else {
+      this.editorStates.delete(t.id);
+    }
+    this.status = `«${t.name}» se actualizó desde el disco`;
+  },
+};

@@ -1,0 +1,51 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { markdownLanguage } from "@codemirror/lang-markdown";
+import { splitFm } from "./frontmatter";
+
+/** Ruta absoluta de `src` relativa a la carpeta de la nota; null si `src` ya es una URL. */
+export function resolveImagePath(src: string, notePath: string): string | null {
+  // Esquema de 2+ letras: "C:\..." es una ruta de Windows, no una URL
+  if (/^[a-z][a-z0-9+.-]+:/i.test(src) || src.startsWith("//")) return null;
+  let path = src;
+  try { path = decodeURIComponent(src); } catch { /* "%" suelto: se usa tal cual */ }
+  const sep = notePath.includes("\\") ? "\\" : "/";
+  const absolute = /^([\\/]|[a-z]:)/i.test(path);
+  const parts = absolute ? [] : notePath.split(/[\\/]/).slice(0, -1);
+  path.split(/[\\/]/).forEach((p, i) => {
+    if (p === "..") { if (parts.length > 1) parts.pop(); }
+    else if (p !== "." && (p !== "" || (i === 0 && absolute))) parts.push(p);
+  });
+  return parts.join(sep);
+}
+
+export function imageUrl(src: string, notePath: string): string {
+  const path = resolveImagePath(src, notePath);
+  return path === null ? src : convertFileSrc(path);
+}
+
+/** Cambios que mantienen las imágenes relativas al pasar la nota de `from` a `to`. */
+export function rebaseImages(md: string, from: string, to: string) {
+  const start = splitFm(md).bodyStart;
+  // Un \r impide cerrar los bloques de código; el espacio conserva los offsets.
+  const body = md.slice(start).replace(/\r/g, " ");
+  const dir = to.split(/[\\/]/).slice(0, -1);
+  const changes: { from: number; to: number; insert: string }[] = [];
+  markdownLanguage.parser.parse(body).iterate({
+    enter(node) {
+      if (node.name !== "URL") return;
+      const parent = node.node.parent?.name;
+      const src = body.slice(node.from, node.to).replace(/^<|>$/g, "");
+      // Las definiciones `[ref]: ruta` solo si apuntan a una imagen.
+      if (parent !== "Image" && !(parent === "LinkReference" && /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(src))) return;
+      const target = resolveImagePath(src, from);
+      if (!src || target === null || target === resolveImagePath(src, to)) return;
+      const parts = target.split(/[\\/]/);
+      let same = 0;
+      while (same < dir.length && same < parts.length - 1 && dir[same] === parts[same]) same++;
+      const rel = [...dir.slice(same).map(() => ".."), ...parts.slice(same)].join("/");
+      const insert = rel.replace(/[%\s()<>#?|]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase());
+      changes.push({ from: start + node.from, to: start + node.to, insert });
+    },
+  });
+  return changes;
+}

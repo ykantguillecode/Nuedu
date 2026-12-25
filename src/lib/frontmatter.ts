@@ -1,4 +1,4 @@
-export const FM_RE = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
+const FM_RE = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 export function splitFm(md: string): { lines: string[] | null; bodyStart: number } {
   const m = FM_RE.exec(md);
@@ -18,15 +18,17 @@ const unquote = (s: string) => {
 const quote = (s: string) => (/[:#\[\]{},"'&*!|>%@`]/.test(s) || s !== s.trim() ? JSON.stringify(s) : s);
 const find = (lines: string[], key: string) => lines.findIndex((l) => l.startsWith(key + ":"));
 
-export type Props = { fecha: string; etiquetas: string[]; icono: string };
+export type Props = {
+  fecha: string; etiquetas: string[]; icono: string;
+  asignatura: string; parcial: string; fuente: string;
+};
 
 export function readProps(md: string): Props {
-  const { lines } = splitFm(md);
-  if (!lines) return { fecha: "", etiquetas: [], icono: "" };
-  const fi = find(lines, "fecha");
-  const fecha = fi >= 0 ? unquote(lines[fi].slice(6)) : "";
-  const ii = find(lines, "icono");
-  const icono = ii >= 0 ? unquote(lines[ii].slice(6)) : "";
+  const lines = splitFm(md).lines ?? [];
+  const get = (key: string) => {
+    const i = find(lines, key);
+    return i >= 0 ? unquote(lines[i].slice(key.length + 1)) : "";
+  };
   const ti = find(lines, "etiquetas");
   let etiquetas: string[] = [];
   if (ti >= 0) {
@@ -39,7 +41,10 @@ export function readProps(md: string): Props {
       }
     }
   }
-  return { fecha, etiquetas, icono };
+  return {
+    fecha: get("fecha"), etiquetas, icono: get("icono"),
+    asignatura: get("asignatura"), parcial: get("parcial"), fuente: get("fuente"),
+  };
 }
 
 export function editFm(md: string, key: string, value: string | string[] | null) {

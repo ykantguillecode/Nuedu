@@ -1,0 +1,273 @@
+//! Árbol de la bóveda, búsqueda y caché de metadatos.
+use std::{
+    cmp::Ordering,
+    collections::HashMap,
+    fs,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+use serde::Serialize;
+
+use crate::{
+    frontmatter,
+    subjects::{self, Subject},
+    vault::{ATTACHMENTS, Vault, has_ext},
+};
+
+#[derive(Serialize)]
+pub struct Node {
+    pub name: String,
+    pub path: String,
+    pub is_dir: bool,
+    pub modified: u64,
+    pub icon: Option<String>,
+    pub children: Vec<Node>,
+    pub tags: Vec<String>,
+    pub subject: Option<String>,
+    pub parcial: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct SearchResult {
+    pub path: String,
+    pub name: String,
+    pub is_dir: bool,
+    pub excerpt: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Clone, Default)]
+struct Meta {
+    tags: Vec<String>,
+    icon: Option<String>,
+    asignatura: Option<String>,
+    parcial: Option<String>,
+}
+
+/// Metadatos por ruta, válidos mientras no cambien fecha ni tamaño.
+#[derive(Default)]
+pub struct Index {
+    cache: HashMap<PathBuf, ((SystemTime, u64), Meta)>,
+}
+
+// Solo lee hasta el cierre del frontmatter.
+fn read_meta(path: &Path) -> Meta {
+    let Ok(file) = fs::File::open(path) else { return Meta::default() };
+    let mut head = String::new();
+    let mut reader = BufReader::new(file);
+    let mut first = true;
+    loop {
+        let start = head.len();
+        if !matches!(reader.read_line(&mut head), Ok(n) if n > 0) {
+            break;
+        }
+        let line = head[start..].trim_end();
+        if first && line != "---" || !first && line == "---" {
+            break;
+        }
+        first = false;
+    }
+    Meta {
+        tags: frontmatter::tags(&head),
+        icon: frontmatter::get(&head, "icono"),
+        asignatura: frontmatter::get(&head, "asignatura"),
+        parcial: frontmatter::get(&head, "parcial"),
+    }
+}
+
+fn dir_icon(p: &Path) -> Option<String> {
+    let s = [".nuedu", ".orbitrs", ".rsmd"]
+        .iter()
+        .find_map(|m| fs::read_to_string(p.join(m).join("icon.txt")).ok())?;
+    Some(s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+/// Entradas visibles como (nombre, ruta, es_carpeta, entrada). Los enlaces simbólicos se omiten.
+fn entries(dir: &Path) -> std::io::Result<Vec<(String, PathBuf, bool, fs::DirEntry)>> {
+    Ok(fs::read_dir(dir)?
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let kind = e.file_type().ok()?;
+            let path = e.path();
+            let visible = !name.starts_with('.') && (kind.is_dir() || kind.is_file() && has_ext(&path, "md"));
+            visible.then(|| (name, path, kind.is_dir(), e))
+        })
+        .collect())
+}
+
+impl Index {
+    pub fn tree(&mut self, v: &Vault) -> Result<Vec<Node>, String> {
+        // Con subjects.json corrupto el árbol sigue; el error lo da `subjects_get`.
+        let subjects = subjects::load(v).unwrap_or_default();
+        let mut old = std::mem::take(&mut self.cache);
+        self.build(v, &v.root, &subjects, &mut old).map_err(|e| e.to_string())
+    }
+
+    fn build(
+        &mut self,
+        v: &Vault,
+        dir: &Path,
+        subjects: &[Subject],
+        old: &mut HashMap<PathBuf, ((SystemTime, u64), Meta)>,
+    ) -> std::io::Result<Vec<Node>> {
+        let mut out = Vec::new();
+        for (name, path, is_dir, entry) in entries(dir)? {
+            let Ok(stat) = entry.metadata() else { continue };
+            let mtime = stat.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            let (children, meta) = if is_dir {
+                // Una subcarpeta ilegible no aborta el árbol.
+                let children = self.build(v, &path, subjects, old).unwrap_or_default();
+                if name == ATTACHMENTS && children.is_empty() {
+                    continue;
+                }
+                (children, Meta { icon: dir_icon(&path), ..Meta::default() })
+            } else {
+                let key = (mtime, stat.len());
+                let meta = match old.remove(&path) {
+                    Some((k, m)) if k == key => m,
+                    _ => read_meta(&path),
+                };
+                self.cache.insert(path.clone(), (key, meta.clone()));
+                (vec![], meta)
+            };
+            let (subject, parcial) =
+                subjects::assign(subjects, &v.rel(&path), meta.asignatura.as_deref(), meta.parcial.as_deref());
+            out.push(Node {
+                subject: subject.map(String::from),
+                parcial: parcial.map(String::from),
+                name,
+                path: path.to_string_lossy().into(),
+                is_dir,
+                modified: mtime.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
+                icon: meta.icon,
+                tags: meta.tags,
+                children,
+            });
+        }
+        out.sort_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| natural_cmp(&a.name, &b.name)));
+        Ok(out)
+    }
+}
+
+pub fn search(v: &Vault, query: &str) -> Result<Vec<SearchResult>, String> {
+    let mut results = Vec::new();
+    collect(&v.root, &query.trim().to_lowercase(), &mut results).map_err(|e| e.to_string())?;
+    results.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    Ok(results)
+}
+
+fn collect(dir: &Path, query: &str, results: &mut Vec<SearchResult>) -> std::io::Result<()> {
+    for (name, path, is_dir, _) in entries(dir)? {
+        if is_dir {
+            let _ = collect(&path, query, results);
+            continue;
+        }
+        let content = fs::read_to_string(&path).unwrap_or_default();
+        let line = if query.is_empty() {
+            None
+        } else {
+            content.lines().find(|l| l.to_lowercase().contains(query))
+        };
+        if !query.is_empty() && line.is_none() && !name.to_lowercase().contains(query) {
+            continue;
+        }
+        let excerpt = line
+            .map(|l| {
+                let l = l.trim();
+                match l.char_indices().nth(180) {
+                    Some((i, _)) => format!("{}…", &l[..i]),
+                    None => l.to_string(),
+                }
+            })
+            .unwrap_or_default();
+        results.push(SearchResult {
+            name: path.file_stem().unwrap_or_default().to_string_lossy().into(),
+            path: path.to_string_lossy().into(),
+            is_dir: false,
+            excerpt,
+            tags: frontmatter::tags(&content),
+        });
+    }
+    Ok(())
+}
+
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    let (mut ai, mut bi) = (a.chars().peekable(), b.chars().peekable());
+    loop {
+        match (ai.peek().copied(), bi.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, _) => return Ordering::Less,
+            (_, None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+                let (mut n1, mut n2) = (0u64, 0u64);
+                while let Some(c) = ai.peek().copied().filter(|c| c.is_ascii_digit()) {
+                    n1 = n1.saturating_mul(10) + c.to_digit(10).unwrap() as u64;
+                    ai.next();
+                }
+                while let Some(c) = bi.peek().copied().filter(|c| c.is_ascii_digit()) {
+                    n2 = n2.saturating_mul(10) + c.to_digit(10).unwrap() as u64;
+                    bi.next();
+                }
+                if n1 != n2 {
+                    return n1.cmp(&n2);
+                }
+            }
+            (Some(x), Some(y)) => {
+                let (xl, yl) = (x.to_lowercase().next(), y.to_lowercase().next());
+                if xl != yl {
+                    return xl.cmp(&yl);
+                }
+                ai.next();
+                bi.next();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testutil::Tmp;
+
+    fn vault(t: &Tmp) -> Vault {
+        Vault::open(t.path().to_str().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn cache_se_invalida_al_cambiar_el_archivo() {
+        let t = Tmp::new();
+        t.file("Bio/a.MD", "---\netiquetas: [uno]\n---\n");
+        let v = vault(&t);
+        let mut ix = Index::default();
+        let tree = ix.tree(&v).unwrap();
+        assert_eq!(tree[0].children[0].tags, ["uno"]);
+        assert_eq!(tree[0].children[0].subject.as_deref(), Some("Bio"));
+        t.file("Bio/a.MD", "---\netiquetas: [otra]\nasignatura: ninguna\n---\n");
+        let tree = ix.tree(&v).unwrap();
+        assert_eq!(tree[0].children[0].tags, ["otra"]);
+        assert_eq!(tree[0].children[0].subject, None);
+        assert_eq!(search(&v, "OTRA").unwrap()[0].name, "a");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn omite_symlinks_y_tolera_carpeta_ilegible() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = Tmp::new();
+        t.file("ok.md", "");
+        t.file("cerrada/b.md", "");
+        std::os::unix::fs::symlink(t.path(), t.path().join("bucle")).unwrap();
+        let cerrada = t.path().join("cerrada");
+        fs::set_permissions(&cerrada, fs::Permissions::from_mode(0o000)).unwrap();
+        let v = vault(&t);
+        let tree = Index::default().tree(&v);
+        let found = search(&v, "");
+        fs::set_permissions(&cerrada, fs::Permissions::from_mode(0o755)).unwrap();
+        let names: Vec<_> = tree.unwrap().into_iter().map(|n| n.name).collect();
+        assert_eq!(names, ["cerrada", "ok.md"]);
+        assert!(found.unwrap().iter().any(|r| r.name == "ok"));
+    }
+}
