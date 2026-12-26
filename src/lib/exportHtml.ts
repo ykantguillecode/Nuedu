@@ -5,6 +5,7 @@ import { chartSvg } from "./chart";
 import { splitFm } from "./frontmatter";
 import { imageUrl } from "./images";
 import { mathMarked } from "./mathPng";
+import { i18n, t as tr } from "./i18n.svelte";
 
 export function toBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
@@ -50,7 +51,7 @@ const md = new Marked(mathMarked, {
       try {
         return `<figure>${chartSvg(token.text, false)}</figure>\n`;
       } catch (e) {
-        return `<pre>Gráfica no válida: ${esc((e as Error).message)}\n\n${esc(token.text)}</pre>\n`;
+        return `<pre>${esc(tr("Gráfica no válida: {error}", { error: (e as Error).message }))}\n\n${esc(token.text)}</pre>\n`;
       }
     },
   },
@@ -66,7 +67,7 @@ async function fontFaces(): Promise<string> {
   const faces = [["Regular", 400, "normal"], ["Bold", 700, "normal"], ["Italic", 400, "italic"], ["BoldItalic", 700, "italic"]] as const;
   const css = await Promise.all(faces.map(async ([name, weight, style]) => {
     const res = await fetch(`/fonts/Inter-${name}.ttf`);
-    if (!res.ok) throw new Error(`Falta la fuente static/fonts/Inter-${name}.ttf`);
+    if (!res.ok) throw new Error(tr("Falta la fuente {ruta}", { ruta: `static/fonts/Inter-${name}.ttf` }));
     const data = toBase64(await res.arrayBuffer());
     return `@font-face{font-family:Inter;font-weight:${weight};font-style:${style};src:url(data:font/ttf;base64,${data}) format("truetype")}`;
   }));
@@ -103,7 +104,7 @@ export async function renderHtml(source: string, notePath: string): Promise<stri
   const h1 = tokens.find((t: any) => t.type === "heading" && t.depth === 1) as any;
   const title = h1?.text ?? notePath.split(/[\\/]/).pop()!.replace(/\.md$/i, "");
   return `<!doctype html>
-<html lang="es">
+<html lang="${i18n.lang}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="script-src 'none'">

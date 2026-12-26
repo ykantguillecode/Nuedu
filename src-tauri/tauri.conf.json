@@ -15,8 +15,7 @@
         "width": 1200,
         "height": 800,
         "minWidth": 520,
-        "minHeight": 380,
-        "theme": "Dark"
+        "minHeight": 380
       }
     ],
     "security": {
@@ -34,6 +33,18 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": ["libs/libpdfium.so"]
+    "resources": ["libs/libpdfium.so"],
+    "linux": {
+      "deb": {
+        "provides": ["rsmd"],
+        "conflicts": ["rsmd"],
+        "replaces": ["rsmd"]
+      },
+      "rpm": {
+        "provides": ["rsmd"],
+        "conflicts": ["rsmd"],
+        "obsoletes": ["rsmd"]
+      }
+    }
   }
 }

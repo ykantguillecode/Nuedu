@@ -3,6 +3,7 @@ import { Marked } from "marked";
 import { chartSvg } from "./chart";
 import { parseAlt } from "./exportHtml";
 import { mathMarked, type MathImage } from "./mathPng";
+import { t as tr } from "./i18n.svelte";
 
 // A4 en puntos (595.28 x 841.89), márgenes de unos 2 cm
 export const MARGIN_X = 57;
@@ -64,7 +65,7 @@ function inlineRuns(tokens: any[] | undefined, slots: Slot[], st: St = {}): any[
       case "br": out.push({ text: "\n" }); break;
       case "image":
         // Solo llega aquí si no se pudo cargar o va dentro de otro formato (ver flow)
-        out.push(run(`[imagen${t.text ? ": " + parseAlt(t.text).alt : ""}]`, { ...st, italics: true, color: "#8b8b8b" }));
+        out.push(run(`[${tr("imagen")}${t.text ? ": " + parseAlt(t.text).alt : ""}]`, { ...st, italics: true, color: "#8b8b8b" }));
         break;
       case "checkbox": break; // la marca la pone la lista
       case "math":
@@ -255,7 +256,7 @@ export function blocks(tokens: any[], st: Ctx): Item[] {
             mk("block", { stack: [{ text: " ", fontSize: 1 }, svg], unbreakable: true, margin: [0, 4, 0, 10] }, 0);
             break;
           } catch (e) {
-            mk("block", { text: `Gráfica no válida: ${(e as Error).message}`, italics: true, color: "#8b8b8b", margin: [0, 0, 0, 4] }, 0);
+            mk("block", { text: tr("Gráfica no válida: {error}", { error: (e as Error).message }), italics: true, color: "#8b8b8b", margin: [0, 0, 0, 4] }, 0);
           }
         }
         const lines = String(t.text).split("\n");

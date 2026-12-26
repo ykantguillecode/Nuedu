@@ -1,6 +1,8 @@
 // Localización y dibujo de fórmulas. Las decoraciones las pone blocks.ts.
 import katex from "katex";
 import { WidgetType } from "@codemirror/view";
+import { t } from "./i18n.svelte";
+import { look } from "./look";
 
 export type Formula = { from: number; to: number; tex: string; display: boolean };
 
@@ -58,13 +60,14 @@ function renderMath(element: HTMLElement, tex: string, display: boolean) {
 }
 
 export class MathWidget extends WidgetType {
+  readonly look = look();
   constructor(readonly tex: string, readonly display: boolean) { super(); }
-  eq(other: MathWidget) { return other.tex === this.tex && other.display === this.display; }
+  eq(other: MathWidget) { return other.look === this.look && other.tex === this.tex && other.display === this.display; }
 
   toDOM() {
     const element = document.createElement(this.display ? "div" : "span");
     element.className = this.display ? "cm-math cm-math-display" : "cm-math cm-math-inline";
-    element.setAttribute("aria-label", `Fórmula matemática: ${this.tex}`);
+    element.setAttribute("aria-label", t("Fórmula matemática: {tex}", { tex: this.tex }));
     renderMath(element, this.tex, this.display);
     return element;
   }

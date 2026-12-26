@@ -1,4 +1,5 @@
 import type { Command, EditorView, KeyBinding } from "@codemirror/view";
+import { t } from "./i18n.svelte";
 
 function replaceSelection(view: EditorView, text: string, selectFrom: number, selectTo = selectFrom) {
   const { from, to } = view.state.selection.main;
@@ -109,15 +110,15 @@ function insertTemplate(view: EditorView, make: (selected: string) => { text: st
 }
 
 export const link: Command = (view) => insertTemplate(view, (selected) => {
-  const label = selected || "texto del enlace";
+  const label = selected || t("texto del enlace");
   const url = "url";
   const text = `[${label}](${url})`;
   return { text, selectFrom: label.length + 3, selectTo: label.length + 3 + url.length };
 });
 
 export const image: Command = (view) => insertTemplate(view, (selected) => {
-  const alt = selected || "descripción";
-  const url = "ruta/de/imagen.png";
+  const alt = selected || t("descripción");
+  const url = t("ruta/de/imagen.png");
   const text = `![${alt}](${url})`;
   return { text, selectFrom: alt.length + 4, selectTo: alt.length + 4 + url.length };
 });

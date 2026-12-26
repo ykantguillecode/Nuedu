@@ -3,6 +3,7 @@ import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { MenuItem } from "./menu";
 import { lastSeg } from "./workspace/util";
+import { tError } from "./i18n.svelte";
 import { session } from "./workspace/session";
 import { tabs } from "./workspace/tabs";
 import { files } from "./workspace/files";
@@ -108,7 +109,7 @@ export class Workspace {
   }
 
   async run(fn: () => Promise<void>) {
-    try { await fn(); } catch (e) { this.status = String(e); }
+    try { await fn(); } catch (e) { this.status = tError(e); }
   }
 }
 

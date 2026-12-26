@@ -2,6 +2,7 @@ import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, PDFHexSt
 import { loadImage, parseAlt, toBase64 } from "./exportHtml";
 import { splitFm } from "./frontmatter";
 import { texToPng } from "./mathPng";
+import { locale, t as tr } from "./i18n.svelte";
 import { md, MARGIN_X, MARGIN_TOP, MARGIN_BOTTOM, CONTENT_W, clean, blocks, assemble, pageBreakBefore, scaleTo, ASCENDER_EM, type Slot, type Img } from "./pdfBlocks";
 
 /** `path`: ruta de la nota, para resolver sus imágenes relativas. */
@@ -25,7 +26,7 @@ function loadPdfMake(): Promise<any> {
     const vfs: Record<string, string> = {};
     for (const f of Object.values(FONT_FILES)) {
       const res = await fetch(`/fonts/${f}`);
-      if (!res.ok) throw new Error(`Falta la fuente static/fonts/${f}`);
+      if (!res.ok) throw new Error(tr("Falta la fuente {ruta}", { ruta: `static/fonts/${f}` }));
       vfs[f] = toBase64(await res.arrayBuffer());
     }
     if (typeof pm.addVirtualFileSystem === "function") pm.addVirtualFileSystem(vfs);
@@ -133,7 +134,7 @@ async function noteDoc(n: PdfNote, slots: Slot[]) {
   const tokens = md.lexer(body) as any[];
   await prepare(tokens, n.path ?? "");
   const items = blocks(tokens, { cols: null, slots });
-  const content = items.length ? assemble(items) : [{ text: "(nota vacía)", italics: true, color: "#8b8b8b" }];
+  const content = items.length ? assemble(items) : [{ text: tr("(nota vacía)"), italics: true, color: "#8b8b8b" }];
 
   const row: any[] = [];
   if (png) row.push({ image: png, width: 16, height: 16, margin: [0, -1, 0, 0] });
@@ -155,10 +156,10 @@ async function noteDoc(n: PdfNote, slots: Slot[]) {
 }
 
 function coverDoc(title: string, notes: PdfNote[]) {
-  const date = new Date().toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
+  const date = new Date().toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
   const content: any[] = [
     { text: clean(title), fontSize: 30, bold: true, margin: [0, 150, 0, 6] },
-    { text: `${notes.length} notas · ${date}`, color: "#6b7280", margin: [0, 0, 0, 28] },
+    { text: tr("{n} notas · {fecha}", { n: notes.length, fecha: date }), color: "#6b7280", margin: [0, 0, 0, 28] },
   ];
   const groups = new Map<string, PdfNote[]>();
   for (const n of notes) {
@@ -205,7 +206,7 @@ export async function buildPdf(notes: PdfNote[], opts: PdfOptions = {}): Promise
       color: rgb(0.5, 0.52, 0.56),
     });
   });
-  out.setTitle(clean(opts.coverTitle ?? notes[0]?.title ?? "Apuntes"));
+  out.setTitle(clean(opts.coverTitle ?? notes[0]?.title ?? tr("Apuntes")));
   return await out.save();
 }
 

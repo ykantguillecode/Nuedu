@@ -3,16 +3,17 @@ import { api } from "../api";
 import { readProps } from "../frontmatter";
 import type { MenuItem } from "../menu";
 import { findNode } from "./util";
+import { t } from "../i18n.svelte";
 import type { Workspace, Tab, Dialog } from "../workspace.svelte";
 
 export const dialogs = {
   ask(this: Workspace, label: string, placeholder = "", initial = ""): Promise<string | null> {
     return new Promise((resolve) => {
-      this.dialog = { kind: "prompt", label, placeholder, initial, okText: "Aceptar", resolve: resolve as Dialog["resolve"] };
+      this.dialog = { kind: "prompt", label, placeholder, initial, okText: t("Aceptar"), resolve: resolve as Dialog["resolve"] };
     });
   },
 
-  confirm(this: Workspace, label: string, okText = "Aceptar"): Promise<boolean> {
+  confirm(this: Workspace, label: string, okText = t("Aceptar")): Promise<boolean> {
     return new Promise((resolve) => {
       this.dialog = { kind: "confirm", label, placeholder: "", initial: "", okText, resolve: resolve as Dialog["resolve"] };
     });
@@ -79,15 +80,15 @@ export const dialogs = {
     });
   },
 
-  iconOf(this: Workspace, t: Tab): string {
-    if (t.kind === "note") return readProps(t.content).icono || this.nodesByPath.get(t.path)?.icon || "";
-    return this.nodesByPath.get(this.folderOf(t.path) ?? "")?.icon || "";
+  iconOf(this: Workspace, tab: Tab): string {
+    if (tab.kind === "note") return readProps(tab.content).icono || this.nodesByPath.get(tab.path)?.icon || "";
+    return this.nodesByPath.get(this.folderOf(tab.path) ?? "")?.icon || "";
   },
 
   insertTable(this: Workspace, rows = 3, cols = 3) {
     const v = this.view;
     if (!v) return;
-    const head = "| " + Array.from({ length: cols }, (_, i) => `Columna ${i + 1}`).join(" | ") + " |";
+    const head = "| " + Array.from({ length: cols }, (_, i) => t("Columna {n}", { n: i + 1 })).join(" | ") + " |";
     const sep = "| " + Array(cols).fill("---").join(" | ") + " |";
     const row = "|" + "    |".repeat(cols);
     const table = [head, sep, ...Array(rows).fill(row)].join("\n");

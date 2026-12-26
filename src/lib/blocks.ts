@@ -10,6 +10,10 @@ import { MathWidget, findMath } from "./mathPreview";
 import { fmEnd } from "./fmfield";
 import { chartSvg } from "./chart";
 import { api } from "./api";
+import { repaint } from "./external";
+import { t, tError } from "./i18n.svelte";
+import { isDark } from "./theme.svelte";
+import { look } from "./look";
 
 type Block = { from: number; to: number; deco: Decoration; byLine: boolean };
 
@@ -23,8 +27,9 @@ function revealOnClick(view: EditorView, dom: HTMLElement, offset = 0) {
 }
 
 class ImageWidget extends WidgetType {
+  readonly look = look();
   constructor(readonly src: string, readonly alt: string, readonly width: number, readonly note: string) { super(); }
-  eq(o: ImageWidget) { return o.src === this.src && o.alt === this.alt && o.width === this.width && o.note === this.note; }
+  eq(o: ImageWidget) { return o.look === this.look && o.src === this.src && o.alt === this.alt && o.width === this.width && o.note === this.note; }
   toDOM(view: EditorView) {
     const wrap = document.createElement("span");
     wrap.className = "cm-img";
@@ -34,7 +39,7 @@ class ImageWidget extends WidgetType {
     img.onload = () => view.requestMeasure();
     img.onerror = () => {
       wrap.classList.add("cm-img-error");
-      wrap.textContent = `No se puede mostrar la imagen: ${this.src}`;
+      wrap.textContent = t("No se puede mostrar la imagen: {src}", { src: this.src });
       view.requestMeasure();
     };
     img.src = view.state.facet(editorEnv).image(this.src);
@@ -46,17 +51,18 @@ class ImageWidget extends WidgetType {
 }
 
 class ChartWidget extends WidgetType {
+  readonly look = look();
   constructor(readonly src: string, readonly codeAt: number) { super(); }
-  eq(o: ChartWidget) { return o.src === this.src && o.codeAt === this.codeAt; }
+  eq(o: ChartWidget) { return o.look === this.look && o.src === this.src && o.codeAt === this.codeAt; }
   get estimatedHeight() { return 340; }
   toDOM(view: EditorView) {
     const d = document.createElement("div");
     d.className = "cm-chart";
     try {
-      d.innerHTML = chartSvg(this.src, true); // chartSvg escapa el texto
+      d.innerHTML = chartSvg(this.src, isDark()); // chartSvg escapa el texto
     } catch (e) {
       d.classList.add("cm-chart-error");
-      d.textContent = `Gráfica no válida: ${e instanceof Error ? e.message : e}`;
+      d.textContent = t("Gráfica no válida: {error}", { error: e instanceof Error ? e.message : String(e) });
     }
     revealOnClick(view, d, this.codeAt);
     return d;
@@ -163,7 +169,7 @@ function build(state: EditorState, budget = 0): Value {
 const field = StateField.define<Value>({
   create: (state) => build(state, 50),
   update(value, tr) {
-    if (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState)) return build(tr.state);
+    if (tr.docChanged || syntaxTree(tr.state) !== syntaxTree(tr.startState) || tr.effects.some((e) => e.is(repaint))) return build(tr.state);
     if (!tr.selection) return value;
     const key = revealed(tr.state, value.blocks);
     return key === value.key ? value : decorate(value.blocks, key);
@@ -186,13 +192,13 @@ async function saveImages(view: EditorView, files: File[], report: (message: str
   try {
     const saved: string[] = [];
     for (const file of files) {
-      saved.push(await api.saveAttachment(note, file.name || "imagen.png", new Uint8Array(await file.arrayBuffer())));
+      saved.push(await api.saveAttachment(note, file.name || `${t("imagen")}.png`, new Uint8Array(await file.arrayBuffer())));
     }
     // La nota pudo cambiar mientras se guardaba
     if (view.dom.isConnected && view.state.facet(editorEnv).path() === note) insertImages(view, saved);
-    else report("Imagen guardada en adjuntos/, sin insertar: cambiaste de nota");
+    else report(t("Imagen guardada en adjuntos/, sin insertar: cambiaste de nota"));
   } catch (e) {
-    report(`No se pudo guardar la imagen: ${e}`);
+    report(t("No se pudo guardar la imagen: {error}", { error: tError(e) }));
   }
 }
 

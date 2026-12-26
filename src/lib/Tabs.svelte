@@ -4,6 +4,7 @@
   import { wheelx } from "./actions";
   import EditorToolbar from "./EditorToolbar.svelte";
   import Icon from "./Icon.svelte";
+  import { t } from "./i18n.svelte";
 
   let strip = $state<HTMLDivElement>();
   let canLeft = $state(false);
@@ -145,38 +146,38 @@
 
 <div class="bar">
   {#if canLeft}
-    <button class="arrow" aria-label="Pestañas anteriores" onclick={() => scrollDir(-1)}><Icon name="left" size={14} /></button>
+    <button class="arrow" aria-label={t("Pestañas anteriores")} onclick={() => scrollDir(-1)}><Icon name="left" size={14} /></button>
   {/if}
 
   <div class="tabs" role="tablist" use:wheelx bind:this={strip} onscroll={update}>
-    {#each ws.tabs as t, i (t.id)}
+    {#each ws.tabs as tab, i (tab.id)}
       <div
-        class="tab {marker(i, t.id)}"
-        class:active={t.id === ws.activeId}
-        class:dragging={t.id === dragId}
+        class="tab {marker(i, tab.id)}"
+        class:active={tab.id === ws.activeId}
+        class:dragging={tab.id === dragId}
         role="tab"
         tabindex="0"
-        aria-selected={t.id === ws.activeId}
-        use:contextmenu={() => tabMenu(t)}
-        onpointerdown={(e) => down(e, t.id)}
+        aria-selected={tab.id === ws.activeId}
+        use:contextmenu={() => tabMenu(tab)}
+        onpointerdown={(e) => down(e, tab.id)}
         onpointermove={move}
         onpointerup={up}
         onpointercancel={() => finish(false)}
-        onclick={() => { if (!suppressClick) ws.activeId = t.id; }}
-        onkeydown={(e) => { if (e.key === "Enter") ws.activeId = t.id; }}
-        onauxclick={(e) => { if (e.button === 1) ws.close(t.id); }}
+        onclick={() => { if (!suppressClick) ws.activeId = tab.id; }}
+        onkeydown={(e) => { if (e.key === "Enter") ws.activeId = tab.id; }}
+        onauxclick={(e) => { if (e.button === 1) ws.close(tab.id); }}
       >
-        {#if ws.iconOf(t)}<span class="ico">{ws.iconOf(t)}</span>{:else if t.kind === "home"}<Icon name="book" size={14} />{/if}
-        <span class="label">{t.name}</span>
-        <button class="x" title="Cerrar (Ctrl+W)" aria-label="Cerrar {t.name}" onclick={(e) => { e.stopPropagation(); ws.close(t.id); }}>
-          <Icon name={t.dirty ? "dot" : "x"} size={13} />
+        {#if ws.iconOf(tab)}<span class="ico">{ws.iconOf(tab)}</span>{:else if tab.kind === "home"}<Icon name="book" size={14} />{/if}
+        <span class="label">{tab.name}</span>
+        <button class="x" title={t("Cerrar (Ctrl+W)")} aria-label={t("Cerrar {nombre}", { nombre: tab.name })} onclick={(e) => { e.stopPropagation(); ws.close(tab.id); }}>
+          <Icon name={tab.dirty ? "dot" : "x"} size={13} />
         </button>
       </div>
     {/each}
   </div>
 
   {#if canRight}
-    <button class="arrow" aria-label="Pestañas siguientes" onclick={() => scrollDir(1)}><Icon name="right" size={14} /></button>
+    <button class="arrow" aria-label={t("Pestañas siguientes")} onclick={() => scrollDir(1)}><Icon name="right" size={14} /></button>
   {/if}
 
   {#if ws.active?.kind === "note"}<EditorToolbar />{/if}
@@ -197,6 +198,6 @@
   .x:hover { background: var(--raised-hover); }
 
   .arrow { flex: none; width: 24px; display: grid; place-items: center; padding: 0; background: transparent; border: 0; color: var(--muted); cursor: pointer; }
-  .arrow:hover { background: #2a2d2e; color: var(--text); }
+  .arrow:hover { background: var(--hover); color: var(--text); }
 
 </style>

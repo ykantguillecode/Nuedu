@@ -1,6 +1,9 @@
 // Métodos de `ws`: importación y arrastre desde el sistema.
 import { api, type ImportResult } from "../api";
+import { t, tError } from "../i18n.svelte";
 import type { Workspace } from "../workspace.svelte";
+
+const errors = (failed: ImportResult[]) => failed.map((r) => `${r.file} (${tError(r.error)})`).join("; ");
 
 export const imports = {
   dirAt(this: Workspace, px: number, py: number): string | null {
@@ -29,14 +32,14 @@ export const imports = {
   async importImages(this: Workspace, paths: string[]) {
     const note = this.active?.kind === "note" ? this.active.path : null;
     if (!note || !this.view) {
-      this.status = "Abre una nota antes de soltar imágenes";
+      this.status = t("Abre una nota antes de soltar imágenes");
       return;
     }
     await this.run(async () => {
       const rels: string[] = [];
       for (const p of paths) rels.push(await api.importImage(p, note));
       if (this.activePath !== note || !this.view) {
-        this.status = "Imágenes guardadas en adjuntos/, sin insertar: cambiaste de nota";
+        this.status = t("Imágenes guardadas en adjuntos/, sin insertar: cambiaste de nota");
         return;
       }
       (await import("../blocks")).insertImages(this.view, rels);
@@ -50,7 +53,7 @@ export const imports = {
     if (!paths.length) return;
     const d = dir ?? this.targetDir;
     if (!d) {
-      this.status = "Abre una carpeta antes de soltar archivos";
+      this.status = t("Abre una carpeta antes de soltar archivos");
       return;
     }
     await this.run(async () => {
@@ -66,7 +69,7 @@ export const imports = {
       let failed: ImportResult[] = [];
       if (pdfs.length) {
         const res = await api.importPdfPaths(pdfs, d, (done, total, file) => {
-          this.status = file ? `Importando PDF ${done + 1}/${total}: ${file}…` : "Terminando importación…";
+          this.status = file ? t("Importando PDF {i}/{n}: {archivo}…", { i: done + 1, n: total, archivo: file }) : t("Terminando importación…");
         });
         failed = res.failed;
         last = res.ok[res.ok.length - 1]?.note ?? last;
@@ -76,11 +79,11 @@ export const imports = {
         this.expanded[d] = true;
         await this.open(last);
       }
-      const parts = ["Importado"];
+      const parts = [t("Importado")];
       if (failed.length) {
-        parts.push(`${failed.length} PDF con error: ${failed.map((r) => `${r.file} (${r.error})`).join("; ")}`);
+        parts.push(t("{n} PDF con error: {lista}", { n: failed.length, lista: errors(failed) }));
       }
-      if (skipped) parts.push(`${skipped} archivo(s) ignorados: solo .pdf, .md e imágenes`);
+      if (skipped) parts.push(t("{n} archivo(s) ignorados: solo .pdf, .md e imágenes", { n: skipped }));
       this.status = parts.join(" · ");
     });
   },
@@ -90,7 +93,7 @@ export const imports = {
     if (!d) return;
     await this.run(async () => {
       const res = await api.importPdfs(d, (done, total, file) => {
-        this.status = file ? `Importando PDF ${done + 1}/${total}: ${file}…` : "Terminando importación…";
+        this.status = file ? t("Importando PDF {i}/{n}: {archivo}…", { i: done + 1, n: total, archivo: file }) : t("Terminando importación…");
       });
       if (!res) { this.status = ""; return; }
       await this.finishPdfImport(d, res.ok, res.failed);
@@ -104,9 +107,9 @@ export const imports = {
       this.expanded[d] = true;
       await this.open(first);
     }
-    const base = ok.length === 1 ? "PDF importado" : `${ok.length} PDF importados`;
+    const base = ok.length === 1 ? t("PDF importado") : t("{n} PDF importados", { n: ok.length });
     this.status = failed.length
-      ? `${base}; ${failed.length} con error: ${failed.map((r) => `${r.file} (${r.error})`).join("; ")}`
+      ? `${base}; ${t("{n} con error: {lista}", { n: failed.length, lista: errors(failed) })}`
       : base;
   },
 };

@@ -21,7 +21,8 @@ App de escritorio para estudiantes (Tauri 2 + Svelte 5 + CodeMirror 6, licencia 
 ## Flujo de trabajo
 - Una rama por cambio. Se integra en `main` con merge.
 - Antes de dar un cambio por terminado: `npm run check`, `npm test`, `npm run build`, `cargo test --workspace` y `cargo clippy --workspace --all-targets`.
-- La UI y los comentarios van en español.
+- Los comentarios van en español. Todo texto de interfaz pasa por `t("texto en español")` y necesita su entrada en inglés en `src/lib/i18n.svelte.ts`; las claves de datos (frontmatter, `grafica`) no se traducen.
+- Releases: subir una etiqueta `vX.Y.Z` lanza `.github/workflows/release.yml`.
 - `nuedu-core` no depende de Tauri. La lógica nueva va en el crate y `src-tauri` solo la expone.
 - Sin funciones en la nube. No añadir dependencias sin justificarlas.
 - Código mínimo: no añadir abstracciones ni opciones que nadie ha pedido.

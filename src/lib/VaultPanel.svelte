@@ -2,6 +2,7 @@
   import { api, type SearchResult } from "./api";
   import { findNode, ws } from "./workspace.svelte";
   import Icon from "./Icon.svelte";
+  import { t, tError } from "./i18n.svelte";
 
   let { mode }: { mode: "search" | "favorites" | "tags" } = $props();
   let query = $state("");
@@ -31,7 +32,7 @@
         const found = await api.searchVault(currentMode === "tags" ? "" : currentQuery);
         if (id === requestId) results = found;
       } catch (e) {
-        if (id === requestId) error = String(e);
+        if (id === requestId) error = tError(e);
       } finally {
         if (id === requestId) loading = false;
       }
@@ -56,11 +57,11 @@
 {#if mode === "search"}
   <div class="searchbox">
     <Icon name="search" size={15} />
-    <input bind:value={query} placeholder="Buscar en la bóveda…" aria-label="Buscar en la bóveda" />
+    <input bind:value={query} placeholder={t("Buscar en la bóveda…")} aria-label={t("Buscar en la bóveda")} />
   </div>
 {:else if mode === "tags"}
   <div class="tag-list">
-    {#if tags.length === 0 && !loading}<p class="empty">No hay etiquetas en las notas.</p>{/if}
+    {#if tags.length === 0 && !loading}<p class="empty">{t("No hay etiquetas en las notas.")}</p>{/if}
     {#each tags as tag (tag)}
       <button class:chosen={selectedTag === tag} class="tag" onclick={() => selectedTag = selectedTag === tag ? null : tag}>#{tag}</button>
     {/each}
@@ -75,23 +76,23 @@
           <strong><Icon name={node.is_dir ? "files" : "file"} size={13} /> {node.name.replace(/\.md$/, "")}</strong>
           <span class="path">{ws.vaultRoot ? node.path.slice(ws.vaultRoot.length + 1) : node.path}</span>
         </button>
-        <button class="star" title="Quitar de favoritos" aria-label="Quitar {node.name} de favoritos" onclick={() => ws.toggleFavorite(node.path)}><Icon name="star" size={15} fill /></button>
+        <button class="star" title={t("Quitar de favoritos")} aria-label={t("Quitar {nombre} de favoritos", { nombre: node.name })} onclick={() => ws.toggleFavorite(node.path)}><Icon name="star" size={15} fill /></button>
       </div>
     {:else}
-      <p class="empty">Aún no hay favoritos. Márcalos con la estrella de cada nota.</p>
+      <p class="empty">{t("Aún no hay favoritos. Márcalos con la estrella de cada nota.")}</p>
     {/each}
   {:else if loading}
-    <p class="empty">{mode === "search" ? "Buscando…" : "Cargando etiquetas…"}</p>
+    <p class="empty">{mode === "search" ? t("Buscando…") : t("Cargando etiquetas…")}</p>
   {:else if error}
     <p class="empty error">{error}</p>
   {:else if mode === "search" && !query.trim()}
-    <p class="empty">Escribe para buscar en todas las notas.</p>
+    <p class="empty">{t("Escribe para buscar en todas las notas.")}</p>
   {:else if mode === "search" && results.length === 0}
-    <p class="empty">No se encontraron notas.</p>
+    <p class="empty">{t("No se encontraron notas.")}</p>
   {:else if mode === "tags" && !selectedTag}
-    <p class="empty">Selecciona una etiqueta para ver sus notas.</p>
+    <p class="empty">{t("Selecciona una etiqueta para ver sus notas.")}</p>
   {:else if visibleResults.length === 0}
-    <p class="empty">No hay notas con esta etiqueta.</p>
+    <p class="empty">{t("No hay notas con esta etiqueta.")}</p>
   {:else}
     {#each visibleResults as result (result.path)}
       <div class="item">
@@ -101,7 +102,7 @@
           <span class="path">{ws.vaultRoot ? result.path.slice(ws.vaultRoot.length + 1) : result.path}</span>
         </button>
         {#if ws.has("favoritos")}
-        <button class="star" class:on={ws.favorites.includes(result.path)} title={ws.favorites.includes(result.path) ? "Quitar de favoritos" : "Añadir a favoritos"} aria-label={ws.favorites.includes(result.path) ? "Quitar de favoritos" : "Añadir a favoritos"} onclick={() => ws.toggleFavorite(result.path)}><Icon name="star" size={15} fill={ws.favorites.includes(result.path)} /></button>
+        <button class="star" class:on={ws.favorites.includes(result.path)} title={ws.favorites.includes(result.path) ? t("Quitar de favoritos") : t("Añadir a favoritos")} aria-label={ws.favorites.includes(result.path) ? t("Quitar de favoritos") : t("Añadir a favoritos")} onclick={() => ws.toggleFavorite(result.path)}><Icon name="star" size={15} fill={ws.favorites.includes(result.path)} /></button>
         {/if}
       </div>
     {/each}
@@ -113,7 +114,7 @@
   .searchbox input { min-width: 0; flex: 1; padding: 7px 2px; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 12px; }
   .tag-list { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 10px 10px; }
   .tag { border: 1px solid var(--border); border-radius: 12px; padding: 3px 8px; color: var(--text); background: transparent; cursor: pointer; font: inherit; font-size: 12px; }
-  .tag:hover, .tag.chosen { background: var(--accent); color: white; }
+  .tag:hover, .tag.chosen { background: var(--accent); color: var(--on-accent); }
   .results { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 12px; }
   .item { display: flex; align-items: center; min-height: 32px; border-radius: 5px; }
   .item:hover { background: var(--hover); }
@@ -121,7 +122,7 @@
   .result strong { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .excerpt, .path { margin-top: 3px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .star { padding: 4px 8px; background: transparent; border: 0; color: var(--muted); cursor: pointer; }
-  .star:hover, .star.on { color: #e5b94b; }
+  .star:hover, .star.on { color: var(--star); }
   .empty { padding: 10px 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
-  .error { color: #ff8c8c; overflow-wrap: anywhere; }
+  .error { color: var(--danger-text); overflow-wrap: anywhere; }
 </style>

@@ -1,12 +1,15 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { EditorView, keymap, drawSelection } from "@codemirror/view";
-  import { EditorState } from "@codemirror/state";
+  import { Compartment, EditorState } from "@codemirror/state";
   import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
   import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
   import { autocompletion } from "@codemirror/autocomplete";
   import { syntaxHighlighting, HighlightStyle } from "@codemirror/language";
-  import { tags as t } from "@lezer/highlight";
+  import { tags } from "@lezer/highlight";
+  import { closeSearchPanel } from "@codemirror/search";
+  import { i18n, t } from "./i18n.svelte";
+  import { isDark } from "./theme.svelte";
   import { livePreview } from "./livePreview";
   import { blocks } from "./blocks";
   import { editorKeymap } from "./editorCommands";
@@ -16,7 +19,7 @@
   import { imageUrl, resolveImagePath } from "./images";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { emojiCompletion } from "./emojis";
-  import { external } from "./external";
+  import { external, repaint } from "./external";
   import { editorMenu } from "./menu";
   import { ws } from "./workspace.svelte";
   import { searchExt } from "./search";
@@ -29,11 +32,11 @@
 
 
   const style = HighlightStyle.define([
-    { tag: t.strong, fontWeight: "700" },
-    { tag: t.emphasis, fontStyle: "italic" },
-    { tag: t.strikethrough, textDecoration: "line-through" },
-    { tag: t.monospace, fontFamily: "ui-monospace, monospace", background: "#2a2a2a" },
-    { tag: t.heading, fontWeight: "700" },
+    { tag: tags.strong, fontWeight: "700" },
+    { tag: tags.emphasis, fontStyle: "italic" },
+    { tag: tags.strikethrough, textDecoration: "line-through" },
+    { tag: tags.monospace, fontFamily: "ui-monospace, monospace", background: "var(--code-bg)" },
+    { tag: tags.heading, fontWeight: "700" },
   ]);
 
 
@@ -65,9 +68,37 @@
   }
 
 
+  // Lo que depende del idioma o del tema y no puede ser una variable CSS
+  const prefs = new Compartment();
+  const prefsExt = () => [
+    EditorView.darkTheme.of(isDark()),
+    // Claves de CodeMirror -> texto del panel de búsqueda
+    EditorState.phrases.of({
+      Find: t("Buscar"),
+      Replace: t("Reemplazar"),
+      next: t("siguiente"),
+      previous: t("anterior"),
+      all: t("todas"),
+      "match case": t("mayús/minús"),
+      regexp: t("regex"),
+      "by word": t("palabra completa"),
+      replace: t("reemplazar"),
+      "replace all": t("reemplazar todo"),
+      close: t("cerrar"),
+      "Go to line": t("Ir a la línea"),
+      go: t("ir"),
+      "current match": t("coincidencia actual"),
+      "on line": t("en la línea"),
+      "replaced match on line $": t("coincidencia reemplazada en la línea $"),
+      "replaced $ matches": t("$ coincidencias reemplazadas"),
+    }),
+  ];
+  const repaintView = () => view?.dispatch({ effects: [prefs.reconfigure(prefsExt()), repaint.of(null)] });
+
+
   const theme = EditorView.theme(
     {
-      "&": { height: "100%", background: "transparent", color: "#cccccc" },
+      "&": { height: "100%", background: "transparent", color: "var(--text)" },
       "&.cm-focused": { outline: "none" },
       ".cm-scroller": {
         fontFamily: 'var(--note-font, "Inter Variable"), system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"',
@@ -81,38 +112,37 @@
         minWidth: "0",
         margin: "0 auto",
         padding: "20px clamp(12px, 3vw, 24px) 28px",
-        caretColor: "#ffffff",
+        caretColor: "var(--strong)",
         fontSize: "var(--note-size, 15px)",
       },
-      ".cm-cursor": { borderLeftColor: "#ffffff" },
-      "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "#264f78" },
+      ".cm-cursor": { borderLeftColor: "var(--strong)" },
+      "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": { background: "var(--selection)" },
       ".cm-h1": { fontSize: "2em" },
       ".cm-h2": { fontSize: "1.6em" },
       ".cm-h3": { fontSize: "1.3em" },
-      ".cm-bullet": { display: "inline-block", width: "1.5em", textIndent: "0", color: "#8b8b8b" },
+      ".cm-bullet": { display: "inline-block", width: "1.5em", textIndent: "0", color: "var(--muted)" },
       ".cm-fm-hidden": { height: "0" },
-      ".cm-fm-raw": { fontFamily: "ui-monospace, monospace", fontSize: "13px", color: "#8b8b8b" },
-      ".cm-quote": { borderLeft: "3px solid #3a3a3a", paddingLeft: "14px", color: "#a8a8a8" },
-      ".cm-hr": { display: "inline-block", width: "100%", verticalAlign: "middle", borderTop: "1px solid #3a3a3a" },
-      ".cm-link": { color: "#4ba3e3", textDecoration: "underline", cursor: "pointer" },
-      ".cm-checkbox": { width: "1em", height: "1em", margin: "0 .5em 0 0", verticalAlign: "-0.12em", accentColor: "#0078d4", cursor: "pointer" },
+      ".cm-fm-raw": { fontFamily: "ui-monospace, monospace", fontSize: "13px", color: "var(--muted)" },
+      ".cm-quote": { borderLeft: "3px solid var(--line)", paddingLeft: "14px", color: "var(--quote)" },
+      ".cm-hr": { display: "inline-block", width: "100%", verticalAlign: "middle", borderTop: "1px solid var(--line)" },
+      ".cm-link": { color: "var(--link)", textDecoration: "underline", cursor: "pointer" },
+      ".cm-checkbox": { width: "1em", height: "1em", margin: "0 .5em 0 0", verticalAlign: "-0.12em", accentColor: "var(--accent)", cursor: "pointer" },
       ".cm-img": { display: "inline-block", maxWidth: "100%", verticalAlign: "bottom", textIndent: "0", cursor: "pointer" },
       ".cm-img img": { maxWidth: "100%", height: "auto", borderRadius: "6px" },
-      ".cm-img-error, .cm-chart-error": { color: "#f48771" },
+      ".cm-img-error, .cm-chart-error": { color: "var(--danger-text)" },
       ".cm-chart": { padding: "8px 0", textAlign: "center", cursor: "pointer" },
       ".cm-chart svg": { maxWidth: "100%", height: "auto" },
-      ".cm-math-inline": { display: "inline-block", verticalAlign: "middle", color: "#e5e5e5" },
+      ".cm-math-inline": { display: "inline-block", verticalAlign: "middle", color: "var(--formula)" },
       ".cm-math-display": { overflowX: "auto", maxWidth: "100%", padding: "8px 0", textAlign: "center" },
       ".cm-math-display .katex-display": { margin: "0" },
-      ".cm-math-error": { color: "#f48771" },
+      ".cm-math-error": { color: "var(--danger-text)" },
       ".cm-math .katex": { fontSize: "1.05em" },
       ".cm-math-display .katex": { whiteSpace: "normal" },
-      ".cm-tooltip": { background: "#252526", border: "1px solid #2b2b2b", borderRadius: "8px", overflow: "hidden" },
+      ".cm-tooltip": { background: "var(--popup)", border: "1px solid var(--border)", borderRadius: "8px", overflow: "hidden" },
       ".cm-tooltip-autocomplete ul li": { padding: "3px 10px" },
-      ".cm-tooltip-autocomplete ul li[aria-selected]": { background: "#0078d4", color: "#ffffff" },
+      ".cm-tooltip-autocomplete ul li[aria-selected]": { background: "var(--accent)", color: "var(--on-accent)" },
       ".cm-completionDetail": { fontStyle: "normal", marginLeft: "1em", fontSize: "1.25em" },
-    },
-    { dark: true }
+    }
   );
 
 
@@ -121,6 +151,7 @@
       doc: text,
       extensions: [
         envFor(tabId),
+        prefs.of(prefsExt()),
         noteFont,
         drawSelection(),
         history(),
@@ -165,6 +196,7 @@
       parent: host,
     });
     ws.view = view;
+    repaintView(); // un estado guardado puede ser de otro tema o idioma
     document.fonts?.ready.then(() => view?.requestMeasure());
     return () => {
       remember();
@@ -180,6 +212,21 @@
     remember();
     view.setState(ws.editorStates.get(next) ?? makeState(next, untrack(() => doc)));
     shown = next;
+    untrack(repaintView);
+  });
+
+
+  // Al cambiar de tema o idioma se redibuja lo abierto sin perder el historial
+  let lastLang = i18n.lang;
+  $effect(() => {
+    const lang = i18n.lang;
+    isDark();
+    untrack(() => {
+      // El panel de búsqueda abierto no relee sus textos
+      if (view && lang !== lastLang) closeSearchPanel(view);
+      lastLang = lang;
+      repaintView();
+    });
   });
 </script>
 

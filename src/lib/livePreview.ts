@@ -5,11 +5,14 @@ import type { EditorState, Range } from "@codemirror/state";
 import type { SyntaxNode } from "@lezer/common";
 import { editorEnv } from "./tables";
 import { fmEnd } from "./fmfield";
+import { repaint } from "./external";
+import { t } from "./i18n.svelte";
+import { look } from "./look";
 
 const hide = Decoration.replace({});
 const rawTable = Decoration.line({ class: "cm-table-raw" });
 const quoteLine = Decoration.line({ class: "cm-quote" });
-const linkMark = Decoration.mark({ class: "cm-link", attributes: { title: "Ctrl+clic para abrir" } });
+const linkMarkFor = () => Decoration.mark({ class: "cm-link", attributes: { title: t("Ctrl+clic para abrir") } });
 const MARKS = new Set(["EmphasisMark", "CodeMark", "StrikethroughMark", "HeaderMark", "QuoteMark"]);
 const SYMBOLS = ["•", "◦", "▪"];
 
@@ -25,14 +28,15 @@ class BulletWidget extends WidgetType {
 }
 
 class TaskWidget extends WidgetType {
+  readonly look = look();
   constructor(readonly checked: boolean) { super(); }
-  eq(o: TaskWidget) { return o.checked === this.checked; }
+  eq(o: TaskWidget) { return o.checked === this.checked && o.look === this.look; }
   toDOM(view: EditorView) {
     const box = document.createElement("input");
     box.type = "checkbox";
     box.className = "cm-checkbox";
     box.checked = this.checked;
-    box.setAttribute("aria-label", "Tarea completada");
+    box.setAttribute("aria-label", t("Tarea completada"));
     box.addEventListener("mousedown", (e) => e.preventDefault());
     box.addEventListener("click", (e) => {
       e.preventDefault();
@@ -72,6 +76,7 @@ function linkUrl(state: EditorState, node: SyntaxNode): string | null {
 function build(view: EditorView): { all: DecorationSet; atomic: DecorationSet } {
   const { state } = view;
   const { doc } = state;
+  const linkMark = linkMarkFor();
   const out: Range<Decoration>[] = [];
   const atomic: Range<Decoration>[] = [];
   const replace = (from: number, to: number, deco = hide) => {
@@ -195,7 +200,7 @@ const plugin = ViewPlugin.fromClass(
     deco: ReturnType<typeof build>;
     constructor(v: EditorView) { this.deco = build(v); }
     update(u: ViewUpdate) {
-      if (u.docChanged || u.selectionSet || u.viewportChanged || syntaxTree(u.state) !== syntaxTree(u.startState)) {
+      if (u.docChanged || u.selectionSet || u.viewportChanged || u.transactions.some((tr) => tr.effects.some((e) => e.is(repaint))) || syntaxTree(u.state) !== syntaxTree(u.startState)) {
         this.deco = build(u.view);
       }
     }

@@ -2,7 +2,7 @@
 
 Aplicación de escritorio para estudiantes: organiza los apuntes por asignatura y parcial, y los escribe en Markdown. Todo se guarda en una carpeta de tu disco. No hay cuenta, ni sincronización, ni nube.
 
-Versión 1.0.0-alpha.2 · GPL-3.0-or-later
+Versión 1.0.0-alpha.3 · GPL-3.0-or-later
 
 ## Qué es
 
@@ -15,6 +15,8 @@ Versión 1.0.0-alpha.2 · GPL-3.0-or-later
 **Asignaturas y parciales.** Vista de asignaturas con su ficha (profesor, créditos, cuatrimestre, descripción) y sus parciales con fecha. La asignatura de una nota sale de su frontmatter y, si falta, de su carpeta. Renombrar una asignatura guarda el nombre anterior como alias y no reescribe las notas.
 
 **Asistente de configuración.** Se abre si la bóveda no tiene `.nuedu/config.json` y se puede reabrir desde Ajustes. Cuatro pasos: estudios (Universidad, Instituto o Por libre), asignaturas detectadas, escritura (Inter Display o serif, tamaño y ancho) y funciones. Desactivar una función oculta su botón, atajo y menú; no borra datos.
+
+**Apariencia e idioma.** Tema claro, oscuro o el del sistema (por defecto, y cambia en vivo). Interfaz en español de España o en inglés; por defecto, español si el sistema está en español e inglés en los demás casos. Se eligen en Ajustes (o en el primer paso del asistente), se aplican sin reiniciar y son preferencias de la aplicación, no de la bóveda. Los datos (claves del frontmatter, bloques `grafica`, `.nuedu`) no se traducen. El PDF y el HTML exportados son siempre claros y usan el idioma elegido.
 
 **Editor.**
 - Vista previa en línea: los marcadores se ocultan fuera de la línea del cursor.
@@ -112,7 +114,7 @@ cargo clippy --workspace --all-targets
 
 - Solo se ha probado en Linux. `libpdfium.so` es la versión de Linux.
 - El código usa «/» como separador de rutas en varios puntos, así que las rutas de Windows no están soportadas de forma fiable.
-- Solo hay tema oscuro. No hay OCR ni sincronización, y no están previstos.
+- No hay OCR ni sincronización, y no están previstos.
 
 ## Licencia
 

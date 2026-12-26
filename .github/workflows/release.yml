@@ -1,0 +1,90 @@
+# Publica los instaladores al subir una etiqueta vX.Y.Z[-pre].
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  PDFIUM_TAG: chromium/8230
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: La etiqueta coincide con la versión
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Crear la release
+        run: |
+          flags=""
+          case "$GITHUB_REF_NAME" in *-*) flags="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" $flags --title "Nuedu ${GITHUB_REF_NAME#v}" --generate-notes
+
+  linux:
+    needs: release
+    # Ubuntu antiguo a propósito: fija la glibc mínima de los paquetes.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - name: Dependencias de sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev patchelf libfuse2 file rpm
+      - run: npm ci
+      - name: Comprobaciones
+        run: |
+          npm run check
+          npm test
+          npm run build
+          cargo test --workspace
+      - name: deb y AppImage
+        run: npm run tauri build -- --bundles deb,appimage
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+      - name: rpm
+        # RPM no admite "-" en la versión: el prelanzamiento va en "release" (0.alpha.N < 1).
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          base="${v%%-*}"
+          rel=1
+          [ "$v" != "$base" ] && rel="0.${v#*-}"
+          npm run tauri build -- --bundles rpm --config "{\"version\":\"$base\",\"bundle\":{\"linux\":{\"rpm\":{\"release\":\"$rel\"}}}}"
+      - name: Subir
+        run: gh release upload "$GITHUB_REF_NAME" target/release/bundle/{deb,rpm,appimage}/*.{deb,rpm,AppImage} --clobber
+        shell: bash -O nullglob {0}
+
+  macos:
+    needs: release
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            pdfium: pdfium-mac-arm64.tgz
+            sha256: ff40366e606f1e8fc60a1bc263794f386ec6ce0c891f714d87f2e7c38e324110
+          - target: x86_64-apple-darwin
+            pdfium: pdfium-mac-x64.tgz
+            sha256: 2904d29403216a75542c0aa4e3a93854962f46d1ec5cbbc1dac4dd5a4c817a0d
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: rustup target add ${{ matrix.target }}
+      - name: libpdfium para macOS
+        run: |
+          curl -fsSL -o pdfium.tgz "https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_TAG}/${{ matrix.pdfium }}"
+          echo "${{ matrix.sha256 }}  pdfium.tgz" | shasum -a 256 -c
+          mkdir pdfium && tar -xzf pdfium.tgz -C pdfium
+          cp pdfium/lib/libpdfium.dylib src-tauri/libs/
+      - run: npm ci
+      - run: npm run tauri build -- --target ${{ matrix.target }} --bundles dmg
+      - name: Subir
+        run: gh release upload "$GITHUB_REF_NAME" target/${{ matrix.target }}/release/bundle/dmg/*.dmg --clobber

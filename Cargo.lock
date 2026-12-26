@@ -2434,7 +2434,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "notify",
  "nuedu-core",
@@ -2450,7 +2450,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-core"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -2459,7 +2459,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-pdf"
-version = "1.0.0-alpha.2"
+version = "1.0.0-alpha.3"
 dependencies = [
  "pdf-extract",
  "pdfium-render",

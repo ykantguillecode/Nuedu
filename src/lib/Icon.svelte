@@ -1,6 +1,9 @@
 <script lang="ts" module>
   // Trazos 24x24; sin dependencia de iconos.
   const PATHS = {
+    sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4",
+    moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z",
+    monitor: "M4 5h16v11H4zM9 20h6M12 16v4",
     book: "M12 6c-2-1.6-5-2-8-1.5v14c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-14c-3-.5-6-.1-8 1.5zM12 6v14",
     files: "M4 6a1 1 0 0 1 1-1h4l2 2h8a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z",
     open: "M4 18V6a1 1 0 0 1 1-1h4l2 2h7v3M4 19l2.5-8H22l-2.5 8z",
