@@ -1,20 +1,21 @@
 // Métodos de `ws`: pestañas y guardado.
 import { api, NOT_FOUND, type Subject } from "../api";
 import { external } from "../external";
+import { t, tError } from "../i18n.svelte";
 import { lastSeg, stem, HOME, titleMatches, noteTab } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
 
 export const tabs = {
   async open(this: Workspace, path: string) {
     await this.run(async () => {
-      let t = this.tabByPath(path);
-      if (!t) {
+      let tab = this.tabByPath(path);
+      if (!tab) {
         const content = await api.read(path);
         // Otra llamada pudo abrirla mientras se leía.
         if (!this.tabByPath(path)) this.tabs.push(noteTab(this.nextId++, path, content));
-        t = this.tabByPath(path)!;
+        tab = this.tabByPath(path)!;
       }
-      this.activeId = t.id;
+      this.activeId = tab.id;
       if (this.compact) this.showSide = false;
     });
   },
@@ -26,13 +27,13 @@ export const tabs = {
   /** Acepta id, `asignatura:<id>` o la carpeta (absoluta) asociada. */
   openHome(this: Workspace, ref: string) {
     const s = this.findSubject(ref);
-    if (!s) { this.status = "Esa carpeta no es una asignatura"; return; }
-    let t = this.tabByPath(HOME + s.id);
-    if (!t) {
+    if (!s) { this.status = t("Esa carpeta no es una asignatura"); return; }
+    let tab = this.tabByPath(HOME + s.id);
+    if (!tab) {
       this.tabs.push(this.homeTab(s));
-      t = this.tabByPath(HOME + s.id)!;
+      tab = this.tabByPath(HOME + s.id)!;
     }
-    this.activeId = t.id;
+    this.activeId = tab.id;
     if (this.compact) this.showSide = false;
   },
 
@@ -41,7 +42,7 @@ export const tabs = {
     if (!tab || tab.kind !== "note") return;
     tab.content = text;
     tab.dirty = true;
-    this.status = "Editando…";
+    this.status = t("Editando…");
     clearTimeout(this.saveTimers.get(id));
     this.saveTimers.set(id, setTimeout(() => this.saveNow(id), 600));
     clearTimeout(this.titleTimers.get(id));
@@ -86,12 +87,12 @@ export const tabs = {
       tab.saved = snapshot;
       if (tab.content === snapshot) tab.dirty = false;
       this.status = conflict
-        ? `«${tab.name}» cambió fuera de Nuedu: la otra versión está en «${conflict}»`
-        : "Guardado";
+        ? t("«{nombre}» cambió fuera de Nuedu: la otra versión está en «{copia}»", { nombre: tab.name, copia: conflict })
+        : t("Guardado");
       if (conflict) await this.refresh().catch(() => {});
       return true;
     } catch (e) {
-      this.status = `No se pudo guardar «${tab.name}»: ${e}`;
+      this.status = t("No se pudo guardar «{nombre}»: {error}", { nombre: tab.name, error: tError(e) });
       return false;
     }
   },
@@ -99,7 +100,7 @@ export const tabs = {
   async writeConflict(this: Workspace, path: string, content: string): Promise<string> {
     const dir = path.slice(0, path.lastIndexOf("/"));
     for (let i = 1; ; i++) {
-      const name = `${stem(path)} (conflicto${i > 1 ? ` ${i}` : ""})`;
+      const name = `${stem(path)} (${t("conflicto")}${i > 1 ? ` ${i}` : ""})`;
       let copy: string;
       try {
         copy = await api.createNote(dir, name);
@@ -114,8 +115,8 @@ export const tabs = {
 
   async close(this: Workspace, id: number) {
     if (!(await this.saveAll(id))) {
-      const t = this.byId(id);
-      if (!t || !(await this.confirm(`No se pudo guardar «${t.name}». ¿Cerrar y perder los cambios?`, "Descartar cambios"))) return;
+      const tab = this.byId(id);
+      if (!tab || !(await this.confirm(t("No se pudo guardar «{nombre}». ¿Cerrar y perder los cambios?", { nombre: tab.name }), t("Descartar cambios")))) return;
     }
     this.drop(id);
   },
@@ -148,19 +149,19 @@ export const tabs = {
     this.activeId = this.tabs[(i + dir + n) % n].id;
   },
 
-  reloadFromDisk(this: Workspace, t: Tab, text: string) {
-    t.content = text;
-    t.saved = text;
-    t.dirty = false;
-    t.sync = titleMatches(text, t.path);
-    if (t.id === this.activeId && this.view) {
+  reloadFromDisk(this: Workspace, tab: Tab, text: string) {
+    tab.content = text;
+    tab.saved = text;
+    tab.dirty = false;
+    tab.sync = titleMatches(text, tab.path);
+    if (tab.id === this.activeId && this.view) {
       this.view.dispatch({
         changes: { from: 0, to: this.view.state.doc.length, insert: text },
         annotations: [external.of(true)],
       });
     } else {
-      this.editorStates.delete(t.id);
+      this.editorStates.delete(tab.id);
     }
-    this.status = `«${t.name}» se actualizó desde el disco`;
+    this.status = t("«{nombre}» se actualizó desde el disco", { nombre: tab.name });
   },
 };

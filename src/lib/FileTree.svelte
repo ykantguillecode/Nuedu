@@ -5,6 +5,7 @@
   import { dragsource } from "./dnd";
   import type { Node } from "./api";
   import Icon from "./Icon.svelte";
+  import { t } from "./i18n.svelte";
 
   let { nodes, depth = 0 }: { nodes: Node[]; depth?: number } = $props();
   const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
@@ -33,11 +34,11 @@
       {#if n.icon}<span class="emoji">{n.icon}</span>{/if}{n.is_dir ? n.name : n.name.replace(/\.md$/, "")}
     </button>
     {#if ws.has("favoritos")}
-      <button class="icon-btn sm act" class:fav title={fav ? "Quitar de favoritos" : "Añadir a favoritos"} aria-label={fav ? "Quitar de favoritos" : "Añadir a favoritos"} onclick={() => ws.toggleFavorite(n.path)}><Icon name="star" size={13} fill={fav} /></button>
+      <button class="icon-btn sm act" class:fav title={fav ? t("Quitar de favoritos") : t("Añadir a favoritos")} aria-label={fav ? t("Quitar de favoritos") : t("Añadir a favoritos")} onclick={() => ws.toggleFavorite(n.path)}><Icon name="star" size={13} fill={fav} /></button>
     {/if}
     {#if n.is_dir}
-      <button class="icon-btn sm act" title="Nueva nota" aria-label="Nueva nota en {n.name}" onclick={() => { ws.expanded[n.path] = true; ws.newNote(n.path); }}><Icon name="note" size={14} /></button>
-      <button class="icon-btn sm act" title="Más acciones" aria-label="Más acciones de {n.name}" onclick={(e) => popup(e, nodeMenu(n, depth))}><Icon name="more" size={14} /></button>
+      <button class="icon-btn sm act" title={t("Nueva nota")} aria-label={t("Nueva nota en {nombre}", { nombre: n.name })} onclick={() => { ws.expanded[n.path] = true; ws.newNote(n.path); }}><Icon name="note" size={14} /></button>
+      <button class="icon-btn sm act" title={t("Más acciones")} aria-label={t("Más acciones de {nombre}", { nombre: n.name })} onclick={(e) => popup(e, nodeMenu(n, depth))}><Icon name="more" size={14} /></button>
     {/if}
   </div>
   {#if n.is_dir && ws.expanded[n.path]}
@@ -56,6 +57,6 @@
   .chev { display: inline-block; width: 18px; color: var(--muted); vertical-align: -2px; }
   .emoji { margin-right: 6px; }
   .act { opacity: 0; }
-  .act.fav { opacity: 1; color: #e5b94b; }
+  .act.fav { opacity: 1; color: var(--star); }
   .row:hover .act, .row:focus-within .act { opacity: 1; }
 </style>

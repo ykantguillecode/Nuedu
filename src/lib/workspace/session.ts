@@ -1,6 +1,7 @@
 // Métodos de `ws`: sesión, configuración y favoritos.
 import { api, type Feature, type VaultConfig } from "../api";
 import { noteTab, findNode } from "./util";
+import { t, tError } from "../i18n.svelte";
 import type { Workspace, SessionState } from "../workspace.svelte";
 
 export const session = {
@@ -17,7 +18,7 @@ export const session = {
 
   async enter(this: Workspace, root: string) {
     if (this.vaultRoot && !(await this.flush())) {
-      this.status = `No se cambia de carpeta: hay notas sin guardar. ${this.status}`;
+      this.status = t("No se cambia de carpeta: hay notas sin guardar. {estado}", { estado: this.status });
       return;
     }
     this.ready = false;
@@ -115,7 +116,7 @@ export const session = {
       this.config = await api.configGet();
       this.needsSetup = this.config === null;
     } catch (e) {
-      this.status = String(e);
+      this.status = tError(e);
     }
   },
 
@@ -127,7 +128,7 @@ export const session = {
       this.needsSetup = false;
       return true;
     } catch (e) {
-      this.status = String(e);
+      this.status = tError(e);
       return false;
     }
   },
@@ -161,7 +162,7 @@ export const session = {
     this.favoriteSave = this.favoriteSave
       .catch(() => {})
       .then(() => api.metaWrite(".", "favorites.json", content))
-      .catch((e) => { this.status = String(e); });
+      .catch((e) => { this.status = tError(e); });
     await this.favoriteSave;
   },
 

@@ -2,6 +2,7 @@
 import { api, type Node } from "../api";
 import { editFm } from "../frontmatter";
 import { rebaseImages } from "../images";
+import { t } from "../i18n.svelte";
 import { stem, HOME, titleOf, sanitizeName, titleMatches, replaceTitle, findNode } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
 
@@ -82,7 +83,7 @@ export const files = {
 
   async renameEntry(this: Workspace, n: Node) {
     const current = n.is_dir ? n.name : n.name.replace(/\.md$/, "");
-    const raw = await this.ask(`Renombrar «${current}»`, "", current);
+    const raw = await this.ask(t("Renombrar «{nombre}»", { nombre: current }), "", current);
     if (!raw) return;
     const name = sanitizeName(raw);
     if (!name || name === current) return;
@@ -102,8 +103,10 @@ export const files = {
 
   async deleteEntry(this: Workspace, n: Node) {
     const label = n.is_dir ? n.name : n.name.replace(/\.md$/, "");
-    const what = n.is_dir ? `la carpeta «${label}» y todo su contenido` : `la nota «${label}»`;
-    if (!(await this.confirm(`¿Mover ${what} a la papelera?`, "Mover a la papelera"))) return;
+    const question = n.is_dir
+      ? t("¿Mover la carpeta «{nombre}» y todo su contenido a la papelera?", { nombre: label })
+      : t("¿Mover la nota «{nombre}» a la papelera?", { nombre: label });
+    if (!(await this.confirm(question, t("Mover a la papelera")))) return;
     await this.run(async () => {
       const inside = (p: string) => p === n.path || p.startsWith(n.path + "/");
       if (!(await this.saveUnder(n.path))) return;
@@ -117,7 +120,7 @@ export const files = {
   },
 
   async newDir(this: Workspace, parent: Node) {
-    const name = await this.ask(`Nueva carpeta en ${parent.name}`, "Ej. Parcial 1");
+    const name = await this.ask(t("Nueva carpeta en {nombre}", { nombre: parent.name }), t("Ej. {ejemplo}", { ejemplo: `${t("Parcial")} 1` }));
     if (!name) return;
     await this.run(async () => {
       await api.createDir(parent.path, name);
@@ -128,7 +131,7 @@ export const files = {
   async newNote(this: Workspace, dir?: string) {
     const d = dir ?? this.targetDir;
     if (!d) return;
-    const name = await this.ask("Nombre de la nota", "Ej. Cultivos iniciadores");
+    const name = await this.ask(t("Nombre de la nota"), t("Ej. Cultivos iniciadores"));
     if (!name) return;
     await this.run(async () => {
       const p = await api.createNote(d, sanitizeName(name));
@@ -144,7 +147,7 @@ export const files = {
       const isNote = this.nodesByPath.get(path)?.is_dir === false;
       const newPath = await this.relocate(path, () => api.move(path, destDir));
       if (isNote && newPath !== path) await this.rebaseNoteImages(path, newPath);
-      this.status = "Movido";
+      this.status = t("Movido");
     });
   },
 
@@ -216,24 +219,24 @@ export const files = {
     await this.moving;
     if (!this.vaultRoot) return;
     await this.refresh().catch(() => {});
-    for (const t of [...this.tabs]) {
-      if (t.kind === "home") {
-        if (!this.subjectById(t.path.slice(HOME.length))) this.drop(t.id);
+    for (const tab of [...this.tabs]) {
+      if (tab.kind === "home") {
+        if (!this.subjectById(tab.path.slice(HOME.length))) this.drop(tab.id);
         continue;
       }
-      if (!paths.includes(t.path)) continue;
-      await this.saveChains.get(t.id);
+      if (!paths.includes(tab.path)) continue;
+      await this.saveChains.get(tab.id);
       try {
-        const disk = await api.read(t.path);
-        if (disk === t.saved) continue;
-        if (disk === t.content) {
-          t.saved = disk;
-          t.dirty = false;
-        } else if (!t.dirty) this.reloadFromDisk(t, disk);
-        else await this.saveNow(t.id);
+        const disk = await api.read(tab.path);
+        if (disk === tab.saved) continue;
+        if (disk === tab.content) {
+          tab.saved = disk;
+          tab.dirty = false;
+        } else if (!tab.dirty) this.reloadFromDisk(tab, disk);
+        else await this.saveNow(tab.id);
       } catch {
-        if (!t.dirty) this.drop(t.id);
-        else this.status = `«${t.name}» se eliminó del disco; tienes cambios sin guardar`;
+        if (!tab.dirty) this.drop(tab.id);
+        else this.status = t("«{nombre}» se eliminó del disco; tienes cambios sin guardar", { nombre: tab.name });
       }
     }
     if (this.selectedDir && !findNode(this.tree, this.selectedDir)) this.selectedDir = null;

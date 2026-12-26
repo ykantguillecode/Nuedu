@@ -1,6 +1,8 @@
 import { EditorView, WidgetType } from "@codemirror/view";
 import { Facet } from "@codemirror/state";
 import katex from "katex";
+import { t } from "./i18n.svelte";
+import { look } from "./look";
 import { COLS_RE, MIN_W, MAX_W, DEF_W, CELL_PAD, sum, shrink, parseCols, splitRow, type TableOp, editTable } from "./tableModel";
 
 /** Lo que los widgets necesitan de la app; lo aporta Editor.svelte. */
@@ -31,7 +33,7 @@ function inline(parent: HTMLElement, text: string, env: EditorEnv) {
     } else if (link) {
       el = document.createElement("a");
       el.className = "cm-link";
-      el.title = "Ctrl+clic para abrir";
+      el.title = t("Ctrl+clic para abrir");
       el.dataset.url = link[3];
       inline(el, link[2], env);
     } else if (part[0] === "$") {
@@ -66,8 +68,9 @@ const ICONS = {
 let resume: { view: EditorView; src: string; r: number; c: number; edit: boolean } | null = null;
 
 export class TableWidget extends WidgetType {
+  readonly look = look();
   constructor(readonly src: string) { super(); }
-  eq(o: TableWidget) { return o.src === this.src; }
+  eq(o: TableWidget) { return o.src === this.src && o.look === this.look; }
 
   // Altura aproximada (barra 24 + relleno 20 + ~38 por fila) para que el mapa de alturas no se desfase
   get estimatedHeight() {
@@ -264,7 +267,7 @@ export class TableWidget extends WidgetType {
       if (aligns[i]) th.style.textAlign = aligns[i];
       const handle = document.createElement("div");
       handle.className = "cm-col-resize";
-      handle.title = "Arrastra para cambiar el ancho · doble clic para autoajustar";
+      handle.title = t("Arrastra para cambiar el ancho · doble clic para autoajustar");
       attachResize(handle, i);
       th.append(handle);
       fill(th, h);
@@ -327,7 +330,7 @@ export class TableWidget extends WidgetType {
       el.className = "cm-cell-input";
       el.size = 1;
       el.value = cellText(r, c);
-      el.setAttribute("aria-label", `Celda, fila ${r + 1}, columna ${c + 1}`);
+      el.setAttribute("aria-label", t("Celda, fila {fila}, columna {columna}", { fila: r + 1, columna: c + 1 }));
       const handle = cell.querySelector(":scope > .cm-col-resize");
       cell.replaceChildren(el, ...(handle ? [handle] : []));
       input = el;
@@ -355,27 +358,27 @@ export class TableWidget extends WidgetType {
       });
     }
 
-    tool("fit", "Ajustar cada columna a su contenido", () => {
+    tool("fit", t("Ajustar cada columna a su contenido"), () => {
       ensureFixed();
       widths = shrink(headers.map((_, i) => fit(i)), avail());
       apply();
       commit(widths);
     });
-    tool("equal", "Repartir el ancho por igual", () => {
+    tool("equal", t("Repartir el ancho por igual"), () => {
       const each = Math.max(MIN_W, Math.floor(avail() / ncols));
       widths = headers.map(() => each);
       apply();
       commit(widths);
     });
-    tool("reset", "Quitar los anchos fijos", () => commit(null));
-    tool("row", "Añadir fila al final", () => run("row"));
-    tool("col", "Añadir columna al final", () => run("col", undefined, widths ? [...widths, DEF_W] : null));
-    tool("delRow", "Borrar la fila de la celda activa", () => run("delRow"), () => cur!.r > 0);
-    tool("delCol", "Borrar la columna de la celda activa",
+    tool("reset", t("Quitar los anchos fijos"), () => commit(null));
+    tool("row", t("Añadir fila al final"), () => run("row"));
+    tool("col", t("Añadir columna al final"), () => run("col", undefined, widths ? [...widths, DEF_W] : null));
+    tool("delRow", t("Borrar la fila de la celda activa"), () => run("delRow"), () => cur!.r > 0);
+    tool("delCol", t("Borrar la columna de la celda activa"),
       () => run("delCol", undefined, widths?.filter((_, i) => i !== cur!.c) ?? null), () => ncols > 1);
-    tool("left", "Alinear columna a la izquierda", () => run("left"), () => true);
-    tool("center", "Centrar columna", () => run("center"), () => true);
-    tool("right", "Alinear columna a la derecha", () => run("right"), () => true);
+    tool("left", t("Alinear columna a la izquierda"), () => run("left"), () => true);
+    tool("center", t("Centrar columna"), () => run("center"), () => true);
+    tool("right", t("Alinear columna a la derecha"), () => run("right"), () => true);
     sync();
 
     wrap.append(tools, table);
@@ -423,22 +426,22 @@ export class TableWidget extends WidgetType {
 export const tableTheme = EditorView.baseTheme({
   ".cm-table-raw": { fontFamily: "ui-monospace, monospace", fontSize: "13px" },
   ".cm-table": { borderCollapse: "collapse", minWidth: "50%" },
-  ".cm-table th, .cm-table td": { border: "1px solid #3a3a3a", padding: "6px 12px", height: "1.7em" },
-  ".cm-table th": { position: "relative", background: "#26292d", fontWeight: "600" },
-  ".cm-table code": { background: "#2a2a2a", padding: "0 4px", borderRadius: "4px" },
+  ".cm-table th, .cm-table td": { border: "1px solid var(--line)", padding: "6px 12px", height: "1.7em" },
+  ".cm-table th": { position: "relative", background: "var(--raised)", fontWeight: "600" },
+  ".cm-table code": { background: "var(--code-bg)", padding: "0 4px", borderRadius: "4px" },
   ".cm-table img": { maxWidth: "100%" },
-  ".cm-cell-input": { width: "100%", background: "transparent", color: "inherit", border: "0", padding: "0", font: "inherit", textAlign: "inherit", outline: "1px solid #0078d4" },
+  ".cm-cell-input": { width: "100%", background: "transparent", color: "inherit", border: "0", padding: "0", font: "inherit", textAlign: "inherit", outline: "1px solid var(--accent)" },
   ".cm-table-wrap": { overflowX: "auto", cursor: "text", position: "relative", userSelect: "none", WebkitUserSelect: "none", boxSizing: "border-box", maxWidth: "100%", minWidth: "0" },
   ".cm-table td, .cm-table th": { overflowWrap: "anywhere" },
   ".cm-col-resize": { position: "absolute", top: "0", right: "-3px", width: "7px", height: "100%", cursor: "col-resize", zIndex: "1" },
   ".cm-table th:last-child .cm-col-resize": { right: "0" },
-  ".cm-col-resize:hover, .cm-col-resize.active": { background: "rgba(0, 120, 212, .7)" },
+  ".cm-col-resize:hover, .cm-col-resize.active": { background: "var(--accent)" },
   ".cm-table-tools": { display: "flex", gap: "4px", position: "sticky", left: "0", width: "max-content", height: "24px", alignItems: "center", opacity: "0", transition: "opacity .12s" },
   ".cm-table-wrap:hover .cm-table-tools, .cm-table-wrap:focus-within .cm-table-tools": { opacity: "1" },
-  ".cm-table-tools button": { background: "#26292d", color: "#cccccc", border: "1px solid #3a3a3a", borderRadius: "5px", padding: "2px 6px", cursor: "pointer", display: "flex" },
+  ".cm-table-tools button": { background: "var(--raised)", color: "var(--text)", border: "1px solid var(--line)", borderRadius: "5px", padding: "2px 6px", cursor: "pointer", display: "flex" },
   ".cm-table-tools button:disabled": { opacity: ".35", cursor: "default" },
   ".cm-table-tools svg": { width: "14px", height: "14px", fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round" },
-  ".cm-table-tools button:hover": { background: "#33373c", color: "#ffffff" },
+  ".cm-table-tools button:hover": { background: "var(--raised-hover)", color: "var(--strong)" },
   ".cm-table-probe": { position: "absolute", left: "0", top: "0", visibility: "hidden", whiteSpace: "nowrap", width: "max-content", pointerEvents: "none" },
 });
 

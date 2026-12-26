@@ -1,4 +1,6 @@
 // Gráficas de los bloques ```grafica como SVG propio. Sin CSS: el mismo SVG va al editor, HTML y PDF.
+import { t } from "./i18n.svelte";
+
 const COLORS = ["#4e8ef7", "#f2994a", "#27ae60", "#eb5757", "#9b51e0", "#00a3a3"];
 const W = 600, H = 320, LEFT = 44, RIGHT = 12, BOTTOM = 28;
 
@@ -12,7 +14,7 @@ function parse(src: string) {
   for (const line of src.split(/\r?\n/)) {
     if (!line.trim()) continue;
     const i = line.indexOf(":");
-    if (i < 0) throw new Error(`Línea sin «:»: ${line.trim()}`);
+    if (i < 0) throw new Error(t("Línea sin «:»: {linea}", { linea: line.trim() }));
     const key = line.slice(0, i).trim(), val = line.slice(i + 1).trim();
     if (key === "tipo") tipo = val;
     else if (key === "titulo") titulo = val;
@@ -20,17 +22,17 @@ function parse(src: string) {
     else {
       const values = list(val).map((v) => {
         const n = v === "" ? NaN : Number(v);
-        if (!Number.isFinite(n)) throw new Error(`Valor no numérico en «${key}»: ${v}`);
+        if (!Number.isFinite(n)) throw new Error(t("Valor no numérico en «{serie}»: {valor}", { serie: key, valor: v }));
         return n;
       });
       series.push({ name: key, values });
     }
   }
-  if (!["barras", "linea", "puntos"].includes(tipo)) throw new Error(`Tipo desconocido: ${tipo} (barras, linea o puntos)`);
-  if (!x.length) throw new Error("Falta la línea «x:»");
-  if (!series.length) throw new Error("Falta al menos una serie");
+  if (!["barras", "linea", "puntos"].includes(tipo)) throw new Error(t("Tipo desconocido: {tipo} (barras, linea o puntos)", { tipo }));
+  if (!x.length) throw new Error(t("Falta la línea «x:»"));
+  if (!series.length) throw new Error(t("Falta al menos una serie"));
   for (const s of series) {
-    if (s.values.length !== x.length) throw new Error(`«${s.name}» tiene ${s.values.length} valores y «x» tiene ${x.length}`);
+    if (s.values.length !== x.length) throw new Error(t("«{serie}» tiene {n} valores y «x» tiene {x}", { serie: s.name, n: s.values.length, x: x.length }));
   }
   return { tipo, titulo, x, series };
 }
@@ -90,5 +92,5 @@ export function chartSvg(src: string, dark: boolean): string {
     s.values.forEach((v, i) => { out += `<circle cx="${fmt(px(i))}" cy="${fmt(py(v))}" r="3.5" fill="${color}"/>`; });
   });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Inter Variable, Inter" role="img" aria-label="${esc(titulo || "Gráfica")}">${out}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Inter Variable, Inter" role="img" aria-label="${esc(titulo || t("Gráfica"))}">${out}</svg>`;
 }

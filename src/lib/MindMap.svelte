@@ -4,6 +4,7 @@
   import { ws } from "./workspace.svelte";
   import { splitFm } from "./frontmatter";
   import Icon from "./Icon.svelte";
+  import { t } from "./i18n.svelte";
 
   type MNode = { key: string; text: string; level: number; pos: number; children: MNode[]; branch: number };
   type Laid = {
@@ -11,8 +12,8 @@
     parent: Laid | null; kids: Laid[]; collapsed: boolean; sub: number;
   };
 
-  const PALETTE = ["#4f9cf5", "#e5a24a", "#5cc48a", "#c678dd", "#e06c75", "#56b6c2"];
-  const ROOT_COLOR = "#0078d4";
+  const PALETTE = [1, 2, 3, 4, 5, 6].map((i) => `var(--map-${i})`);
+  const ROOT_COLOR = "var(--accent)";
   const NODE_H = 34, ROOT_H = 46, GAP_X = 64, GAP_Y = 12, MAX_W = 260, MAX_ROOT_W = 340;
   const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 
@@ -63,7 +64,7 @@
       const parent = stack[stack.length - 1];
       const node: MNode = {
         key: `${parent.key}/${parent.children.length}:${it.text}`,
-        text: it.text || "(sin título)",
+        text: it.text || t("(sin título)"),
         level: it.level,
         pos: it.pos,
         children: [],
@@ -253,7 +254,7 @@
     class="map"
     class:panning
     role="application"
-    aria-label="Esquema de la nota"
+    aria-label={t("Esquema de la nota")}
     bind:clientWidth={cw}
     bind:clientHeight={ch}
     use:wheelzoom
@@ -268,7 +269,7 @@
       <svg class="edges" width="1" height="1">
         {#each laid.items as l (l.n.key)}
           {#if l.parent}
-            <path d={edge(l)} stroke={color(l)} />
+            <path d={edge(l)} style:stroke={color(l)} />
           {/if}
         {/each}
       </svg>
@@ -298,8 +299,8 @@
             style:left="{l.x + l.w + 4}px"
             style:top="{l.y + l.h / 2 - 8}px"
             style:--c={color(l)}
-            title={l.collapsed ? "Expandir" : "Contraer"}
-            aria-label={l.collapsed ? "Expandir" : "Contraer"}
+            title={l.collapsed ? t("Expandir") : t("Contraer")}
+            aria-label={l.collapsed ? t("Expandir") : t("Contraer")}
             onclick={() => toggle(l.n.key)}
           >
             {l.collapsed ? descendants(l.n) : "−"}
@@ -308,24 +309,24 @@
       {/each}
     </div>
 
-    <div class="chip">Esquema · {tab.name}</div>
+    <div class="chip">{t("Esquema · {nombre}", { nombre: tab.name })}</div>
 
     <div class="ctrls">
-      <button title="Acercar" aria-label="Acercar" onclick={() => zoomAt(1.25, cw / 2, ch / 2)}><Icon name="plus" size={16} /></button>
-      <button title="Alejar" aria-label="Alejar" onclick={() => zoomAt(0.8, cw / 2, ch / 2)}><Icon name="minus" size={16} /></button>
-      <button title="Ajustar a la vista" aria-label="Ajustar a la vista" onclick={fit}><Icon name="fit" size={16} /></button>
+      <button title={t("Acercar")} aria-label={t("Acercar")} onclick={() => zoomAt(1.25, cw / 2, ch / 2)}><Icon name="plus" size={16} /></button>
+      <button title={t("Alejar")} aria-label={t("Alejar")} onclick={() => zoomAt(0.8, cw / 2, ch / 2)}><Icon name="minus" size={16} /></button>
+      <button title={t("Ajustar a la vista")} aria-label={t("Ajustar a la vista")} onclick={fit}><Icon name="fit" size={16} /></button>
       <span class="sep"></span>
-      <button title="Expandir todo" aria-label="Expandir todo" onclick={expandAll}><Icon name="expand" size={16} /></button>
-      <button title="Contraer ramas" aria-label="Contraer ramas" onclick={collapseAll}><Icon name="collapse" size={16} /></button>
+      <button title={t("Expandir todo")} aria-label={t("Expandir todo")} onclick={expandAll}><Icon name="expand" size={16} /></button>
+      <button title={t("Contraer ramas")} aria-label={t("Contraer ramas")} onclick={collapseAll}><Icon name="collapse" size={16} /></button>
       <span class="sep"></span>
-      <button title="Cerrar (Esc)" aria-label="Cerrar esquema" onclick={() => (ws.showMap = false)}><Icon name="x" size={16} /></button>
+      <button title={t("Cerrar (Esc)")} aria-label={t("Cerrar esquema")} onclick={() => (ws.showMap = false)}><Icon name="x" size={16} /></button>
     </div>
 
     <div class="hint">
       {#if model.children.length}
-        Doble clic en un nodo para ir a ese apartado · arrastra para mover · rueda para hacer zoom
+        {t("Doble clic en un nodo para ir a ese apartado · arrastra para mover · rueda para hacer zoom")}
       {:else}
-        Esta nota no tiene apartados todavía: añade títulos con ## o ### para ver el esquema.
+        {t("Esta nota no tiene apartados todavía: añade títulos con ## o ### para ver el esquema.")}
       {/if}
     </div>
   </div>
@@ -338,7 +339,7 @@
     z-index: 5;
     overflow: hidden;
     background-color: var(--pane);
-    background-image: radial-gradient(circle, #34383d 1.2px, transparent 1.4px);
+    background-image: radial-gradient(circle, var(--dot) 1.2px, transparent 1.4px);
     cursor: grab;
     user-select: none;
     -webkit-user-select: none;
@@ -357,18 +358,18 @@
     background: var(--raised);
     border: 1.5px solid var(--c);
     border-radius: 9px;
-    color: #dddddd;
+    color: var(--text);
     font-size: 13px;
     cursor: pointer;
     outline: none;
   }
   .node span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .node:hover { background: #2f3338; }
+  .node:hover { background: var(--raised-hover); }
   .node.sel { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent); }
   .node.root {
     justify-content: center;
     background: var(--c);
-    color: #ffffff;
+    color: var(--on-accent);
     font-size: 15px;
     font-weight: 600;
     border-radius: 12px;
@@ -385,12 +386,12 @@
     background: var(--raised);
     border: 1.5px solid var(--c);
     border-radius: 50%;
-    color: #bbbbbb;
+    color: var(--text);
     font-size: 9px;
     line-height: 1;
     cursor: pointer;
   }
-  .tog:hover { background: var(--c); color: var(--strong); }
+  .tog:hover { background: var(--c); color: var(--pane); }
 
   .chip {
     position: absolute;

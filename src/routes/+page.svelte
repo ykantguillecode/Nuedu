@@ -20,6 +20,7 @@
   import { ws } from "$lib/workspace.svelte";
   import MindMap from "$lib/MindMap.svelte";
   import { openSearchPanel } from "@codemirror/search";
+  import { t } from "$lib/i18n.svelte";
 
   type Mode = "subjects" | "files" | "search" | "favorites" | "tags";
 
@@ -30,11 +31,11 @@
   let showSetup = $state(false);
 
   const views = $derived(([
-    { id: "subjects", icon: "book", label: "Asignaturas", on: ws.has("asignaturas") },
-    { id: "files", icon: "files", label: "Archivos", on: true },
-    { id: "search", icon: "search", label: "Buscar", on: true },
-    { id: "favorites", icon: "star", label: "Favoritos", on: ws.has("favoritos") },
-    { id: "tags", icon: "tag", label: "Etiquetas", on: ws.has("etiquetas") },
+    { id: "subjects", icon: "book", label: t("Asignaturas"), on: ws.has("asignaturas") },
+    { id: "files", icon: "files", label: t("Archivos"), on: true },
+    { id: "search", icon: "search", label: t("Buscar"), on: true },
+    { id: "favorites", icon: "star", label: t("Favoritos"), on: ws.has("favoritos") },
+    { id: "tags", icon: "tag", label: t("Etiquetas"), on: ws.has("etiquetas") },
   ] satisfies { id: Mode; icon: IconName; label: string; on: boolean }[]).filter((v) => v.on));
   // Una vista desactivada en Ajustes cae en Archivos.
   const sideMode = $derived<Mode>(views.some((v) => v.id === mode) ? mode : "files");
@@ -92,7 +93,7 @@
       await commitEdits();
       if (await ws.flush()) return;
       // Sin guardar: solo se cierra si el usuario acepta perderlo.
-      if (!(await ws.confirm(`${ws.status}. ¿Cerrar y perder los cambios?`, "Cerrar sin guardar"))) event.preventDefault();
+      if (!(await ws.confirm(t("{estado}. ¿Cerrar y perder los cambios?", { estado: ws.status }), t("Cerrar sin guardar")))) event.preventDefault();
     }).then((f) => offs.push(f));
     listen<string[]>("vault-changed", (e) => ws.onFsChange(e.payload)).then((f) => offs.push(f));
     getCurrentWebview().onDragDropEvent((e) => ws.onNativeDrop(e.payload)).then((f) => offs.push(f));
@@ -154,14 +155,14 @@
 
 <div class="app">
   <div class="body">
-    <nav class="activity" aria-label="Vistas">
+    <nav class="activity" aria-label={t("Vistas")}>
       {#each views as v (v.id)}
         <button class="act" class:on={ws.showSide && sideMode === v.id} title={v.label} aria-label={v.label} aria-pressed={ws.showSide && sideMode === v.id} disabled={!ws.vaultRoot} onclick={() => choose(v.id)}>
           <Icon name={v.icon} size={21} />
         </button>
       {/each}
       <span class="spacer"></span>
-      <button class="act" title="Ajustes" aria-label="Ajustes" disabled={!ws.vaultRoot} onclick={() => (showSetup = true)}>
+      <button class="act" title={t("Ajustes")} aria-label={t("Ajustes")} disabled={!ws.vaultRoot} onclick={() => (showSetup = true)}>
         <Icon name="settings" size={21} />
       </button>
     </nav>
@@ -171,9 +172,9 @@
         <header class="sidehead">
           <span class="title" title={ws.vaultRoot}>{views.find((v) => v.id === sideMode)?.label}</span>
           {#if sideMode === "subjects" || sideMode === "files"}
-            <button class="btn new" onclick={(e) => popup(e, newMenu())}><Icon name="plus" size={14} />Nuevo</button>
+            <button class="btn new" onclick={(e) => popup(e, newMenu())}><Icon name="plus" size={14} />{t("Nuevo")}</button>
           {/if}
-          <button class="icon-btn" title="Abrir otra carpeta (Ctrl+O)" aria-label="Abrir otra carpeta" onclick={() => ws.openVault()}><Icon name="open" size={16} /></button>
+          <button class="icon-btn" title={t("Abrir otra carpeta (Ctrl+O)")} aria-label={t("Abrir otra carpeta")} onclick={() => ws.openVault()}><Icon name="open" size={16} /></button>
         </header>
         {#if sideMode === "subjects" || sideMode === "files"}
           <div
@@ -189,11 +190,11 @@
         {/if}
       </aside>
       {#if compact}
-        <button class="scrim" aria-label="Cerrar barra lateral" onclick={() => (ws.showSide = false)}></button>
+        <button class="scrim" aria-label={t("Cerrar barra lateral")} onclick={() => (ws.showSide = false)}></button>
       {:else}
         <button
           class="resizer"
-          aria-label="Redimensionar barra lateral"
+          aria-label={t("Redimensionar barra lateral")}
           onpointerdown={startDrag}
           onpointermove={onDrag}
           onpointerup={endDrag}
@@ -213,10 +214,10 @@
         <div class="crumbs">
           <span class="path">{crumbs.join("  ›  ")}</span>
           {#if ws.has("esquema")}
-            <button class="icon-btn" class:on={ws.showMap} title="Esquema de la nota (Ctrl+M)" aria-label="Esquema de la nota" aria-pressed={ws.showMap} onclick={() => (ws.showMap = !ws.showMap)}><Icon name="map" size={16} /></button>
+            <button class="icon-btn" class:on={ws.showMap} title={t("Esquema de la nota (Ctrl+M)")} aria-label={t("Esquema de la nota")} aria-pressed={ws.showMap} onclick={() => (ws.showMap = !ws.showMap)}><Icon name="map" size={16} /></button>
           {/if}
-          <button class="icon-btn" title="Exportar nota" aria-label="Exportar nota" onclick={(e) => popup(e, exportMenu(ws.active!.path))}><Icon name="download" size={16} /></button>
-          <button class="icon-btn" class:on={showProps} title="Propiedades (Ctrl+Alt+B)" aria-label="Propiedades" aria-pressed={showProps} onclick={() => (showProps = !showProps)}><Icon name="panel" size={16} /></button>
+          <button class="icon-btn" title={t("Exportar nota")} aria-label={t("Exportar nota")} onclick={(e) => popup(e, exportMenu(ws.active!.path))}><Icon name="download" size={16} /></button>
+          <button class="icon-btn" class:on={showProps} title={t("Propiedades (Ctrl+Alt+B)")} aria-label={t("Propiedades")} aria-pressed={showProps} onclick={() => (showProps = !showProps)}><Icon name="panel" size={16} /></button>
         </div>
       {/if}
       <div class="editor">
@@ -230,28 +231,28 @@
         {:else}
           <div class="empty">
             <h2>Nuedu</h2>
-            <p>{ws.vaultRoot ? "Elige una nota o crea una nueva." : "Abre la carpeta donde guardas tus apuntes."}</p>
+            <p>{ws.vaultRoot ? t("Elige una nota o crea una nueva.") : t("Abre la carpeta donde guardas tus apuntes.")}</p>
             <div class="start">
               {#if ws.vaultRoot}
-                <button class="btn primary" onclick={() => ws.newNote()}><Icon name="note" size={16} />Nueva nota</button>
-                {#if ws.has("asignaturas")}<button class="btn" onclick={() => ws.newSubject()}><Icon name="book" size={16} />Nueva asignatura</button>{/if}
+                <button class="btn primary" onclick={() => ws.newNote()}><Icon name="note" size={16} />{t("Nueva nota")}</button>
+                {#if ws.has("asignaturas")}<button class="btn" onclick={() => ws.newSubject()}><Icon name="book" size={16} />{t("Nueva asignatura")}</button>{/if}
               {:else}
-                <button class="btn primary" onclick={() => ws.openVault()}><Icon name="open" size={16} />Abrir carpeta</button>
+                <button class="btn primary" onclick={() => ws.openVault()}><Icon name="open" size={16} />{t("Abrir carpeta")}</button>
               {/if}
             </div>
-            <small>Ctrl+O abrir · Ctrl+\ barra lateral · Ctrl+S guardar · Ctrl+W cerrar pestaña</small>
+            <small>{t("Ctrl+O abrir · Ctrl+\\ barra lateral · Ctrl+S guardar · Ctrl+W cerrar pestaña")}</small>
           </div>
         {/if}
       </div>
       {#if ws.nativeOver}
-        <div class="veil">Suelta aquí para importar PDF, Markdown o imágenes</div>
+        <div class="veil">{t("Suelta aquí para importar PDF, Markdown o imágenes")}</div>
       {/if}
     </section>
     {#if showProps && ws.active?.kind === "note"}
       {#if !compact}
         <button
           class="resizer"
-          aria-label="Redimensionar panel de propiedades"
+          aria-label={t("Redimensionar panel de propiedades")}
           onpointerdown={startDragR}
           onpointermove={onDragR}
           onpointerup={endDragR}
@@ -264,10 +265,10 @@
   </div>
 
   <footer class="status">
-    <button class="chip" title="Abrir otra carpeta (Ctrl+O)" onclick={() => ws.openVault()}><Icon name="open" size={13} />{ws.vaultRoot ? ws.vaultName : "Sin carpeta"}</button>
+    <button class="chip" title={t("Abrir otra carpeta (Ctrl+O)")} onclick={() => ws.openVault()}><Icon name="open" size={13} />{ws.vaultRoot ? ws.vaultName : t("Sin carpeta")}</button>
     <span class="msg" role="status">{ws.status}</span>
     <span class="spacer"></span>
-    {#if ws.active?.kind === "note"}<span>{words} palabras</span>{/if}
+    {#if ws.active?.kind === "note"}<span>{t("{n} palabras", { n: words })}</span>{/if}
   </footer>
 
   {#if ws.drag}
@@ -292,7 +293,7 @@
   .activity .spacer { flex: 1; }
   .pane { background: var(--pane); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; position: relative; }
   .side { background: var(--side); flex: 0 1 auto; max-width: 45%; min-width: 160px; }
-  .side.overlay { position: absolute; left: 48px; top: 6px; bottom: 0; z-index: 40; max-width: calc(100% - 60px); min-width: 0; box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+  .side.overlay { position: absolute; left: 48px; top: 6px; bottom: 0; z-index: 40; max-width: calc(100% - 60px); min-width: 0; box-shadow: 0 10px 40px var(--shadow); }
   .scrim { position: absolute; top: 0; right: 0; bottom: 0; left: 48px; z-index: 30; background: rgba(0, 0, 0, .35); border: 0; padding: 0; cursor: default; }
   .main { flex: 1 1 0; min-width: 0; }
   .sidehead { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 14px; flex-shrink: 0; }
@@ -308,15 +309,15 @@
   .note { height: 100%; min-width: 0; display: flex; flex-direction: column; }
   .cm { position: relative; flex: 1; min-height: 0; min-width: 0; }
   .cm > :global(.host) { position: absolute; inset: 0; height: auto; }  .rightpane { background: var(--side); flex: 0 0 auto; min-width: 200px; max-width: 45%; }
-  .rightpane.overlay { position: absolute; right: 6px; top: 6px; bottom: 0; z-index: 40; max-width: calc(100% - 60px); min-width: 0; box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+  .rightpane.overlay { position: absolute; right: 6px; top: 6px; bottom: 0; z-index: 40; max-width: calc(100% - 60px); min-width: 0; box-shadow: 0 10px 40px var(--shadow); }
   .empty { height: 100%; display: grid; place-content: center; text-align: center; color: var(--muted); padding: 0 16px; }
   .empty h2 { color: var(--strong); margin: 0; font-weight: 650; font-size: 30px; }
   .start { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 24px; }
-  .empty small { font-size: 11px; opacity: .8; }
+  .empty small { font-size: 11px; }
   .veil { position: absolute; inset: 0; display: grid; place-content: center; background: rgba(0, 120, 212, .12); border: 2px dashed var(--accent); border-radius: 10px; color: var(--strong); font-size: 15px; pointer-events: none; }
-  .ghost { position: fixed; z-index: 2000; pointer-events: none; background: var(--accent); color: var(--strong); padding: 3px 10px; border-radius: 6px; font-size: 12px; box-shadow: 0 4px 14px rgba(0, 0, 0, .5); }
+  .ghost { position: fixed; z-index: 2000; pointer-events: none; background: var(--accent); color: var(--on-accent); padding: 3px 10px; border-radius: 6px; font-size: 12px; box-shadow: 0 4px 14px var(--shadow); }
   .status { display: flex; align-items: center; gap: 14px; padding: 0 12px 0 0; min-width: 0; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: var(--side); white-space: nowrap; overflow: hidden; }
   .msg { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .chip { background: var(--accent); color: var(--strong); height: 100%; border: 0; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 0 12px; flex-shrink: 0; }
+  .chip { background: var(--accent); color: var(--on-accent); height: 100%; border: 0; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 0 12px; flex-shrink: 0; }
   .spacer { flex: 1; }
 </style>

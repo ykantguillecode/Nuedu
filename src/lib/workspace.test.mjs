@@ -1,25 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import { readFileSync } from "node:fs";
-import ts from "typescript";
-import { compileModule } from "svelte/compiler";
 
-// Compila las runas y sustituye la API de Tauri por `globalThis.fakeApi`.
+// Sustituye la API de Tauri por `globalThis.fakeApi`.
 registerHooks({
   resolve(spec, context, next) {
     if (/^\.\.?\/api$/.test(spec)) return { url: "data:text/javascript,export const api = globalThis.fakeApi; export const NOT_FOUND = 'El archivo no existe';", shortCircuit: true };
-    if (context.parentURL?.includes("/src/lib/") && /^\.\.?\/[\w./]+$/.test(spec) && !/\.(ts|js)$/.test(spec)) {
-      return next(spec + ".ts", context);
-    }
     return next(spec, context);
-  },
-  load(url, context, next) {
-    if (!url.endsWith(".svelte.ts")) return next(url, context);
-    const js = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
-      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext },
-    }).outputText;
-    return { format: "module", shortCircuit: true, source: compileModule(js, { generate: "client" }).js.code };
   },
 });
 
@@ -40,6 +27,8 @@ globalThis.fakeApi = {
 };
 
 const { ws } = await import("./workspace.svelte.ts");
+const { i18n } = await import("./i18n.svelte.ts");
+i18n.lang = "es"; // no depende del idioma de la máquina
 
 test("conflicto externo y guardado fallido", async () => {
   ws.vaultRoot = "/v";

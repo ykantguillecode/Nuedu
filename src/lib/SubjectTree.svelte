@@ -5,6 +5,7 @@
   import { dragsource } from "./dnd";
   import type { Node, Subject } from "./api";
   import Icon from "./Icon.svelte";
+  import { t } from "./i18n.svelte";
 
   const HOME = "asignatura:";
   const isOpen = (key: string) => ws.expanded[key] ?? true;
@@ -13,10 +14,10 @@
 
   function subjectMenu(s: Subject): MenuItem[] {
     return [
-      { label: "Abrir inicio de la asignatura", action: () => ws.openHome(s.id) },
-      { label: "Nueva nota", action: () => ws.newSubjectNote(s.id) },
-      { label: `Nuevo ${periodo().uno.toLowerCase()}…`, action: async () => {
-        const name = await ws.ask(`Nombre del ${periodo().uno.toLowerCase()}`, `Ej. ${periodo().uno} 1`);
+      { label: t("Abrir inicio de la asignatura"), action: () => ws.openHome(s.id) },
+      { label: t("Nueva nota"), action: () => ws.newSubjectNote(s.id) },
+      { label: t("Nuevo {periodo}…", { periodo: periodo().uno.toLowerCase() }), action: async () => {
+        const name = await ws.ask(t("Nombre del {periodo}", { periodo: periodo().uno.toLowerCase() }), t("Ej. {ejemplo}", { ejemplo: `${periodo().uno} 1` }));
         if (name) await ws.addParcial(s.id, name);
       } },
     ];
@@ -30,7 +31,7 @@
     </button>
     {#if ws.has("favoritos")}
       {@const fav = ws.favorites.includes(n.path)}
-      <button class="icon-btn sm act" class:fav title={fav ? "Quitar de favoritos" : "Añadir a favoritos"} aria-label={fav ? "Quitar de favoritos" : "Añadir a favoritos"} onclick={() => ws.toggleFavorite(n.path)}><Icon name="star" size={13} fill={fav} /></button>
+      <button class="icon-btn sm act" class:fav title={fav ? t("Quitar de favoritos") : t("Añadir a favoritos")} aria-label={fav ? t("Quitar de favoritos") : t("Añadir a favoritos")} onclick={() => ws.toggleFavorite(n.path)}><Icon name="star" size={13} fill={fav} /></button>
     {/if}
   </div>
 {/snippet}
@@ -41,10 +42,10 @@
   {@const drop = `${s.id}\n`}
   <div data-dropassign={drop} data-dropdir={ws.abs(s.carpeta) ?? ws.vaultRoot}>
     <div class="row subject" class:active={key === ws.activePath} class:drop={ws.dropTarget === drop} style:--subj={s.color}>
-      <button class="chev" aria-label={isOpen(key) ? "Contraer" : "Expandir"} aria-expanded={isOpen(key)} onclick={() => toggle(key)}><Icon name={isOpen(key) ? "down" : "right"} size={14} /></button>
+      <button class="chev" aria-label={isOpen(key) ? t("Contraer") : t("Expandir")} aria-expanded={isOpen(key)} onclick={() => toggle(key)}><Icon name={isOpen(key) ? "down" : "right"} size={14} /></button>
       <button class="name" use:contextmenu={() => subjectMenu(s)} onclick={() => ws.openHome(s.id)}><span class="swatch"></span>{s.nombre}</button>
-      <button class="icon-btn sm act" title="Nueva nota en {s.nombre}" aria-label="Nueva nota en {s.nombre}" onclick={() => ws.newSubjectNote(s.id)}><Icon name="note" size={14} /></button>
-      <button class="icon-btn sm act" title="Más acciones" aria-label="Más acciones de {s.nombre}" onclick={(e) => popup(e, subjectMenu(s))}><Icon name="more" size={14} /></button>
+      <button class="icon-btn sm act" title={t("Nueva nota en {nombre}", { nombre: s.nombre })} aria-label={t("Nueva nota en {nombre}", { nombre: s.nombre })} onclick={() => ws.newSubjectNote(s.id)}><Icon name="note" size={14} /></button>
+      <button class="icon-btn sm act" title={t("Más acciones")} aria-label={t("Más acciones de {nombre}", { nombre: s.nombre })} onclick={(e) => popup(e, subjectMenu(s))}><Icon name="more" size={14} /></button>
     </div>
     {#if isOpen(key)}
       {#each s.parciales as p (p.id)}
@@ -54,7 +55,7 @@
         <div data-dropassign={pdrop} data-dropdir={ws.abs(p.carpeta) ?? ws.abs(s.carpeta) ?? ws.vaultRoot}>
           <div class="row group" class:drop={ws.dropTarget === pdrop}>
             <button class="name" aria-expanded={isOpen(pkey)} onclick={() => toggle(pkey)}><Icon name={isOpen(pkey) ? "down" : "right"} size={13} />{p.nombre}<span class="count">{notes.length}</span></button>
-            <button class="icon-btn sm act" title="Nueva nota en {p.nombre}" aria-label="Nueva nota en {p.nombre}" onclick={() => ws.newSubjectNote(s.id, p.id)}><Icon name="note" size={14} /></button>
+            <button class="icon-btn sm act" title={t("Nueva nota en {nombre}", { nombre: p.nombre })} aria-label={t("Nueva nota en {nombre}", { nombre: p.nombre })} onclick={() => ws.newSubjectNote(s.id, p.id)}><Icon name="note" size={14} /></button>
           </div>
           {#if isOpen(pkey)}
             {#each notes as n (n.path)}{@render note(n, 1)}{/each}
@@ -68,13 +69,13 @@
     {/if}
   </div>
 {:else}
-  <p class="hint">Aún no hay asignaturas. Créalas con «Nuevo».</p>
+  <p class="hint">{t("Aún no hay asignaturas. Créalas con «Nuevo».")}</p>
 {/each}
 
 {#if loose.length}
   <div data-dropassign={"\n"}>
     <div class="row group heading" class:drop={ws.dropTarget === "\n"}>
-      <button class="name" aria-expanded={isOpen(HOME)} onclick={() => toggle(HOME)}><Icon name={isOpen(HOME) ? "down" : "right"} size={13} />Sin asignatura<span class="count">{loose.length}</span></button>
+      <button class="name" aria-expanded={isOpen(HOME)} onclick={() => toggle(HOME)}><Icon name={isOpen(HOME) ? "down" : "right"} size={13} />{t("Sin asignatura")}<span class="count">{loose.length}</span></button>
     </div>
     {#if isOpen(HOME)}
       {#each loose as n (n.path)}{@render note(n, 0)}{/each}
@@ -96,10 +97,10 @@
   .group { padding-left: 24px; color: var(--muted); }
   .group .name { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; }
   .heading { padding-left: 8px; margin-top: 10px; }
-  .count { opacity: .6; font-weight: 400; margin-left: 2px; }
+  .count { font-weight: 400; margin-left: 2px; }
   .emoji { margin-right: 6px; }
   .act { opacity: 0; }
-  .act.fav { opacity: 1; color: #e5b94b; }
+  .act.fav { opacity: 1; color: var(--star); }
   .row:hover .act, .row:focus-within .act { opacity: 1; }
   .hint { padding: 8px 14px; color: var(--muted); font-size: 12px; line-height: 1.5; }
 </style>

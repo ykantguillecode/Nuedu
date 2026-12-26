@@ -2,6 +2,7 @@
 import { api, type Node, type Parcial, type Subject } from "../api";
 import { readProps } from "../frontmatter";
 import { HOME, same, sanitizeName } from "./util";
+import { t, tError } from "../i18n.svelte";
 import type { Workspace } from "../workspace.svelte";
 
 export const subjects = {
@@ -17,7 +18,7 @@ export const subjects = {
         if (s) t.name = s.nombre;
       }
     } catch (e) {
-      this.status = String(e);
+      this.status = tError(e);
     }
   },
 
@@ -51,7 +52,7 @@ export const subjects = {
       try {
         await api.subjectsSet(plain);
       } catch (e) {
-        this.status = String(e);
+        this.status = tError(e);
         ok = false;
       }
       this.subjectPending--;
@@ -74,7 +75,7 @@ export const subjects = {
   async createSubject(this: Workspace, nombre: string, conCarpeta = true): Promise<string | null> {
     nombre = nombre.trim();
     if (!this.vaultRoot || !nombre) return null;
-    if (this.nameTaken(nombre)) { this.status = `Ya existe la asignatura «${nombre}»`; return null; }
+    if (this.nameTaken(nombre)) { this.status = t("Ya existe la asignatura «{nombre}»", { nombre }); return null; }
     // Copia previa: sin subjects.json, crear la carpeta ya la derivaría como asignatura.
     const list = [...this.subjects];
     let carpeta: string | null = null;
@@ -83,11 +84,11 @@ export const subjects = {
       try {
         await api.createDir(this.vaultRoot, carpeta);
       } catch (e) {
-        if (!String(e).includes("Ya existe")) { this.status = String(e); return null; }
+        if (!String(e).includes("Ya existe")) { this.status = tError(e); return null; }
       }
     }
     const existing = list.find((s) => carpeta && s.carpeta === carpeta);
-    if (existing) { this.status = `La carpeta «${carpeta}» ya es de «${existing.nombre}»`; return null; }
+    if (existing) { this.status = t("La carpeta «{carpeta}» ya es de «{nombre}»", { carpeta, nombre: existing.nombre }); return null; }
     const id = crypto.randomUUID();
     const ok = await this.saveSubjects([...list, {
       id, nombre, alias: [], carpeta, color: "#0078d4", profesor: "", creditos: "", cuatrimestre: "",
@@ -101,7 +102,7 @@ export const subjects = {
     nombre = nombre.trim();
     const s = this.subjectById(id);
     if (!s || !nombre || nombre === s.nombre) return false;
-    if (this.nameTaken(nombre, id)) { this.status = `Ya existe la asignatura «${nombre}»`; return false; }
+    if (this.nameTaken(nombre, id)) { this.status = t("Ya existe la asignatura «{nombre}»", { nombre }); return false; }
     const alias = [...s.alias.filter((a) => !same(a, nombre)), ...(same(s.nombre, nombre) ? [] : [s.nombre])];
     return this.updateSubject(id, { nombre, alias });
   },
@@ -118,7 +119,7 @@ export const subjects = {
     const s = this.subjectById(subjectId);
     if (!s || !nombre) return null;
     if (same(nombre, "ninguno") || s.parciales.some((p) => same(p.nombre, nombre))) {
-      this.status = `Ya existe «${nombre}»`;
+      this.status = t("Ya existe «{nombre}»", { nombre });
       return null;
     }
     const id = crypto.randomUUID();
@@ -133,7 +134,7 @@ export const subjects = {
     const nombre = patch.nombre?.trim();
     if (patch.nombre !== undefined && (!nombre || same(nombre, "ninguno")
       || s.parciales.some((p) => p.id !== parcialId && same(p.nombre, nombre)))) {
-      this.status = "Nombre de parcial no válido o repetido";
+      this.status = t("Nombre de parcial no válido o repetido");
       return false;
     }
     const oldName = old.nombre;
@@ -180,7 +181,7 @@ export const subjects = {
     const s = this.subjectById(subjectId);
     if (!s || !this.vaultRoot) return;
     const p = s.parciales.find((x) => x.id === parcialId);
-    const name = await this.ask("Nombre de la nota", "Ej. Cultivos iniciadores");
+    const name = await this.ask(t("Nombre de la nota"), t("Ej. Cultivos iniciadores"));
     if (!name) return;
     const dir = [p?.carpeta, s.carpeta].map((c) => this.abs(c ?? null)).find((d) => d && this.nodesByPath.has(d)) ?? this.vaultRoot;
     await this.run(async () => {
@@ -197,7 +198,7 @@ export const subjects = {
 
   async newSubject(this: Workspace) {
     if (!this.vaultRoot) return;
-    const name = await this.ask("Nombre de la asignatura", "Ej. Ingeniería Genética");
+    const name = await this.ask(t("Nombre de la asignatura"), t("Ej. Ingeniería Genética"));
     if (!name) return;
     const id = await this.createSubject(name);
     if (id) this.openHome(id);
