@@ -35,7 +35,7 @@ impl AppState {
 type St<'a> = State<'a, AppState>;
 
 fn text(p: PathBuf) -> String {
-    p.to_string_lossy().into()
+    vault::ui_path(&p)
 }
 
 #[tauri::command(async)]
@@ -256,7 +256,7 @@ fn collect(ev: notify::Result<notify::Event>, root: &Path, out: &mut HashSet<Str
         if rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
             continue;
         }
-        out.insert(p.to_string_lossy().into());
+        out.insert(vault::ui_path(&p));
     }
 }
 

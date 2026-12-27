@@ -25,7 +25,7 @@ mod testutil {
             ));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).unwrap();
-            Tmp(dir.canonicalize().unwrap())
+            Tmp(dunce::canonicalize(dir).unwrap())
         }
         pub fn file(&self, rel: &str, content: &str) -> PathBuf {
             let p = self.0.join(rel);

@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::{
     frontmatter,
     subjects::{self, Subject},
-    vault::{ATTACHMENTS, Vault, has_ext},
+    vault::{ATTACHMENTS, Vault, has_ext, ui_path},
 };
 
 #[derive(Serialize)]
@@ -139,7 +139,7 @@ impl Index {
                 subject: subject.map(String::from),
                 parcial: parcial.map(String::from),
                 name,
-                path: path.to_string_lossy().into(),
+                path: ui_path(&path),
                 is_dir,
                 modified: mtime.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs()),
                 icon: meta.icon,
@@ -185,7 +185,7 @@ fn collect(dir: &Path, query: &str, results: &mut Vec<SearchResult>) -> std::io:
             .unwrap_or_default();
         results.push(SearchResult {
             name: path.file_stem().unwrap_or_default().to_string_lossy().into(),
-            path: path.to_string_lossy().into(),
+            path: ui_path(&path),
             is_dir: false,
             excerpt,
             tags: frontmatter::tags(&content),

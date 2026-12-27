@@ -2,7 +2,7 @@
 
 Aplicación de escritorio para estudiantes: organiza los apuntes por asignatura y parcial, y los escribe en Markdown. Todo se guarda en una carpeta de tu disco. No hay cuenta, ni sincronización, ni nube.
 
-Versión 1.0.0-alpha.3 · GPL-3.0-or-later
+Versión 1.0.0-alpha.4 · GPL-3.0-or-later
 
 ## Qué es
 
@@ -112,8 +112,7 @@ cargo clippy --workspace --all-targets
 
 ## Limitaciones
 
-- Solo se ha probado en Linux. `libpdfium.so` es la versión de Linux.
-- El código usa «/» como separador de rutas en varios puntos, así que las rutas de Windows no están soportadas de forma fiable.
+- El uso diario solo se ha probado en Linux. El instalador de Windows pasa los tests en CI, pero nadie ha probado la interfaz en un Windows real.
 - No hay OCR ni sincronización, y no están previstos.
 
 ## Licencia

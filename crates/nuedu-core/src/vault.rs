@@ -25,7 +25,7 @@ pub fn has_ext(p: &Path, ext: &str) -> bool {
 pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
     static N: AtomicUsize = AtomicUsize::new(0);
     // Un enlace simbólico se sigue: se reemplaza el destino, no el enlace.
-    let path = if path.is_symlink() { path.canonicalize()? } else { path.to_path_buf() };
+    let path = if path.is_symlink() { dunce::canonicalize(path)? } else { path.to_path_buf() };
     let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?.to_string_lossy();
     let tmp = path.with_file_name(format!(
         ".{}-{}.tmp",
@@ -101,6 +101,13 @@ pub fn write_text_export(dest: &Path, content: &str) -> Result<(), String> {
     write_atomic(dest, content.as_bytes()).map_err(err)
 }
 
+/// Ruta tal como la recibe la interfaz, que la parte por `/` (Windows también la acepta).
+pub fn ui_path(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    // En Unix `\` es un carácter válido en un nombre: no se toca.
+    if cfg!(windows) { s.replace('\\', "/") } else { s.into_owned() }
+}
+
 #[derive(Clone)]
 pub struct Vault {
     pub root: PathBuf,
@@ -108,7 +115,7 @@ pub struct Vault {
 
 impl Vault {
     pub fn open(path: &str) -> Result<Self, String> {
-        let root = Path::new(path).canonicalize().map_err(err)?;
+        let root = dunce::canonicalize(path).map_err(err)?;
         if !root.is_dir() {
             return Err("No es una carpeta".into());
         }
@@ -117,7 +124,7 @@ impl Vault {
 
     /// Acepta ruta relativa o absoluta, pero exige que quede dentro de la bóveda.
     pub fn resolve(&self, p: &str) -> Result<PathBuf, String> {
-        let full = self.root.join(p).canonicalize().map_err(err)?;
+        let full = dunce::canonicalize(self.root.join(p)).map_err(err)?;
         if full.starts_with(&self.root) { Ok(full) } else { Err("Ruta fuera del vault".into()) }
     }
 
@@ -294,7 +301,7 @@ impl Vault {
         let note = self.resolve(note)?;
         let dir = note.parent().filter(|_| note.is_file()).ok_or("La nota no es un archivo")?.join(ATTACHMENTS);
         fs::create_dir_all(&dir).map_err(err)?;
-        let dir = dir.canonicalize().map_err(err)?;
+        let dir = dunce::canonicalize(dir).map_err(err)?;
         if !dir.starts_with(&self.root) {
             return Err("Ruta fuera del vault".into());
         }
