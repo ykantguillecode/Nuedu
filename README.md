@@ -1,5 +1,11 @@
 # Nuedu
 
+> **Markdown notes for students, organised by subject and exam, stored as plain files on your disk.**
+
+**[⬇ Download the latest release](https://github.com/ykantguillecode/Nuedu/releases/latest)** · Alpha. Linux, Windows and macOS; only Linux is used daily.
+
+<p align="center"><img src="docs/screenshot.png" alt="Nuedu showing a note with a formula, a table and a chart" width="800"></p>
+
 Aplicación de escritorio para estudiantes: organiza los apuntes por asignatura y parcial, y los escribe en Markdown. Todo se guarda en una carpeta de tu disco. No hay cuenta, ni sincronización, ni nube.
 
 Versión 1.0.0-alpha.4 · GPL-3.0-or-later
