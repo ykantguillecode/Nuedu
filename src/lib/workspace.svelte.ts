@@ -20,6 +20,8 @@ export type TabKind = "note" | "home";
 export type Tab = {
   id: number; path: string; name: string; content: string; dirty: boolean; kind: TabKind;
   saved: string; sync: boolean;
+  /** Fin de línea del fichero; el editor trabaja siempre en LF. */
+  eol?: "\n" | "\r\n";
 };
 
 export type SessionState = {
@@ -93,6 +95,12 @@ export class Workspace {
   moving: Promise<unknown> = Promise.resolve();
   subjectSave: Promise<unknown> = Promise.resolve();
   subjectPending = 0;
+  /** Asignaturas tal como están en disco. */
+  subjectBase: Subject[] = [];
+  /** favorites.json ilegible: no se sobrescribe. */
+  favoritesBroken = false;
+  /** Sesión a no guardar mientras no cambie: la del disco no se pudo recuperar. */
+  unreadSession: string | null = null;
 
   get active() { return this.tabs.find((t) => t.id === this.activeId) ?? null; }
   get activePath() { return this.active?.path ?? null; }

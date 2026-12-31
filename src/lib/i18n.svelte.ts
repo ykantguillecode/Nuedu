@@ -416,6 +416,9 @@ export const en: Record<string, string> = {
   "pánico en pdfium": "pdfium crashed",
   "El PDF no contiene texto (¿es un escaneo?)": "The PDF has no text (is it a scan?)",
   "No hay vault abierto": "No vault is open",
+  "Las asignaturas cambiaron fuera de Nuedu; revisa y repite el cambio": "Subjects changed outside Nuedu; review them and redo the change",
+  "No se pueden vigilar los cambios externos: {error}": "Cannot watch for external changes: {error}",
+  "No se puede leer favorites.json: los favoritos no se guardan": "Cannot read favorites.json: favorites are not being saved",
   "Se esperaban bytes": "Expected bytes",
   "El archivo no es un PDF": "The file is not a PDF",
 };

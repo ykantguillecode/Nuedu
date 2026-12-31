@@ -1,9 +1,9 @@
-const FM_RE = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
+const FM_RE = /^\uFEFF?---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 export function splitFm(md: string): { lines: string[] | null; bodyStart: number } {
   const m = FM_RE.exec(md);
   if (!m) return { lines: null, bodyStart: 0 };
-  const inner = m[0].replace(/^---[ \t]*\r?\n/, "").replace(/(?:\r?\n)?---[ \t]*(?:\r?\n)?$/, "");
+  const inner = m[0].replace(/^\uFEFF?---[ \t]*\r?\n/, "").replace(/(?:\r?\n)?---[ \t]*(?:\r?\n)?$/, "");
   return { lines: inner === "" ? [] : inner.split(/\r?\n/), bodyStart: m[0].length };
 }
 
@@ -61,7 +61,9 @@ export function editFm(md: string, key: string, value: string | string[] | null)
   } else {
     next.push(...added);
   }
-  const block = next.length ? `---\n${next.join("\n")}\n---\n` : "";
+  const eol = md.includes("\r\n") ? "\r\n" : "\n";
+  const bom = md.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const block = bom + (next.length ? ["---", ...next, "---", ""].join(eol) : "");
   if (md.slice(0, bodyStart) === block) return null;
   return { to: bodyStart, insert: block };
 }

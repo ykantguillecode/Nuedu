@@ -2,9 +2,13 @@
 
 /// Divide en (líneas del frontmatter, cuerpo). Sin cierre `---` no hay frontmatter.
 pub fn split(md: &str) -> (&str, &str) {
-    let Some(after) = md.strip_prefix("---\n").or_else(|| md.strip_prefix("---\r\n")) else {
+    let text = md.strip_prefix('\u{feff}').unwrap_or(md);
+    let Some((first, after)) = text.split_once('\n') else {
         return ("", md);
     };
+    if first.trim_end() != "---" {
+        return ("", md);
+    }
     let mut offset = 0;
     for line in after.split_inclusive('\n') {
         if line.trim_end() == "---" {
@@ -72,6 +76,11 @@ mod tests {
         assert_eq!(get(r#""a\q""#), r"a\q");
         assert_eq!(get("'\"x\"'"), "\"x\"");
         assert_eq!(get("5\""), "5\"");
+    }
+
+    #[test]
+    fn bom_y_espacios() {
+        assert_eq!(super::get("\u{feff}--- \r\nk: v\r\n---\t\r\n", "k").as_deref(), Some("v"));
     }
 
     #[test]

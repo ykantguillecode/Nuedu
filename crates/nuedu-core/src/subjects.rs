@@ -15,6 +15,9 @@ pub struct Parcial {
     pub nombre: String,
     pub fecha: String,
     pub carpeta: Option<String>,
+    /// Claves de versiones más nuevas: se conservan al guardar.
+    #[serde(flatten)]
+    pub otros: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -30,6 +33,9 @@ pub struct Subject {
     pub cuatrimestre: String,
     pub descripcion: String,
     pub parciales: Vec<Parcial>,
+    /// Claves de versiones más nuevas: se conservan al guardar.
+    #[serde(flatten)]
+    pub otros: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Lee subjects.json; si no existe, deriva de las carpetas sin escribir nada.
@@ -48,9 +54,16 @@ fn write(v: &Vault, subjects: &[Subject]) -> Result<(), String> {
     write_atomic(&dir.join("subjects.json"), json.as_bytes()).map_err(|e| e.to_string())
 }
 
-/// Guarda; si cambia un nombre, el anterior pasa a `alias`. Falla si el fichero actual está corrupto.
-pub fn save(v: &Vault, mut subjects: Vec<Subject>) -> Result<(), String> {
+/// Guarda y devuelve lo escrito; si cambia un nombre, el anterior pasa a `alias`.
+/// `base` es la lista que leyó quien guarda: si el fichero ya no coincide, no se pisa.
+/// Falla si el fichero actual está corrupto.
+pub fn save(v: &Vault, mut subjects: Vec<Subject>, base: &[Subject]) -> Result<Vec<Subject>, String> {
     let old = load(v)?;
+    let json = |s: &[Subject]| serde_json::to_value(s).map_err(|e| e.to_string());
+    // Sin fichero no hay nada ajeno que pisar (y crear una carpeta cambia lo derivado).
+    if v.root.join(".nuedu/subjects.json").exists() && json(&old)? != json(base)? {
+        return Err("Las asignaturas cambiaron fuera de Nuedu; revisa y repite el cambio".into());
+    }
     for s in &mut subjects {
         if let Some(o) = old.iter().find(|o| o.id == s.id)
             && !o.nombre.is_empty() && !eq(&o.nombre, &s.nombre) && !s.alias.iter().any(|a| eq(a, &o.nombre)) {
@@ -59,7 +72,8 @@ pub fn save(v: &Vault, mut subjects: Vec<Subject>) -> Result<(), String> {
         let nombre = s.nombre.clone();
         s.alias.retain(|a| !eq(a, &nombre));
     }
-    write(v, &subjects)
+    write(v, &subjects)?;
+    Ok(subjects)
 }
 
 /// Fija en subjects.json lo derivado: tras mover una carpeta ya no se derivaría igual.
@@ -173,7 +187,7 @@ fn derive(v: &Vault) -> Vec<Subject> {
                 .map(|p| {
                     let rel = format!("{nombre}/{p}");
                     let fecha = examenes.remove(&p).unwrap_or_default();
-                    Parcial { id: rel.clone(), nombre: p, fecha, carpeta: Some(rel) }
+                    Parcial { id: rel.clone(), nombre: p, fecha, carpeta: Some(rel), ..Default::default() }
                 })
                 .collect();
             // Exámenes sin carpeta: no se pierden.
@@ -182,6 +196,7 @@ fn derive(v: &Vault) -> Vec<Subject> {
                 nombre: p,
                 fecha,
                 carpeta: None,
+                ..Default::default()
             }));
             Subject {
                 id: nombre.clone(),
@@ -194,6 +209,7 @@ fn derive(v: &Vault) -> Vec<Subject> {
                 descripcion: legacy.descripcion,
                 alias: vec![],
                 parciales,
+                otros: Default::default(),
             }
         })
         .collect()
@@ -247,13 +263,28 @@ mod tests {
     }
 
     #[test]
+    fn no_pisa_cambios_externos_ni_claves_nuevas() {
+        let t = Tmp::new();
+        t.file("Bio/n.md", "");
+        let f = t.file(".nuedu/subjects.json", r#"[{"id":"a","nombre":"A","nuevo":1,"parciales":[{"id":"p","x":2}]}]"#);
+        let v = vault(&t);
+        let base = load(&v).unwrap();
+        let saved = save(&v, base.clone(), &base).unwrap();
+        let json = fs::read_to_string(&f).unwrap();
+        assert!(json.contains(r#""nuevo": 1"#) && json.contains(r#""x": 2"#));
+        t.file(".nuedu/subjects.json", r#"[{"id":"a","nombre":"A"},{"id":"b","nombre":"B"}]"#);
+        assert!(save(&v, saved.clone(), &saved).is_err());
+        assert_eq!(load(&v).unwrap().len(), 2);
+    }
+
+    #[test]
     fn alias_carpetas_y_corrupto() {
         let t = Tmp::new();
         t.file("Bio/P1/n.md", "");
         let v = vault(&t);
         let mut s = load(&v).unwrap();
         s[0].nombre = "Biología".into();
-        save(&v, s).unwrap();
+        save(&v, s, &[]).unwrap();
         let s = load(&v).unwrap();
         assert_eq!(s[0].alias, ["Bio"]);
         assert_eq!(assign(&s, "x.md", Some("Bio"), None).0, Some("Bio"));
@@ -265,7 +296,7 @@ mod tests {
 
         let f = t.file(".nuedu/subjects.json", "{roto");
         assert!(load(&v).is_err());
-        assert!(save(&v, vec![]).is_err());
+        assert!(save(&v, vec![], &[]).is_err());
         assert_eq!(fs::read_to_string(f).unwrap(), "{roto");
     }
 }

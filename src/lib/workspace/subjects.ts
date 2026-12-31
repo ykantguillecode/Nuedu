@@ -12,6 +12,7 @@ export const subjects = {
       const subjects = await api.subjectsGet();
       if (this.subjectPending) return;
       this.subjects = subjects;
+      this.subjectBase = JSON.parse(JSON.stringify(subjects)) as Subject[];
       for (const t of this.tabs) {
         if (t.kind !== "home") continue;
         const s = this.subjectById(t.path.slice(HOME.length));
@@ -50,7 +51,7 @@ export const subjects = {
     const result = this.subjectSave.then(async () => {
       let ok = true;
       try {
-        await api.subjectsSet(plain);
+        this.subjectBase = await api.subjectsSet(plain, this.subjectBase);
       } catch (e) {
         this.status = tError(e);
         ok = false;

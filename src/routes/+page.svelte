@@ -151,7 +151,8 @@
   }
 </script>
 
-<svelte:window bind:innerWidth onkeydown={onkey} oncontextmenu={hideNativeMenu} />
+<!-- Al perder el foco se guarda: no toda salida pasa por cerrar la ventana. -->
+<svelte:window bind:innerWidth onkeydown={onkey} oncontextmenu={hideNativeMenu} onblur={() => ws.flush()} />
 
 <div class="app">
   <div class="body">

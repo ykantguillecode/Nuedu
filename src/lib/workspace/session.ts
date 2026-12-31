@@ -1,6 +1,6 @@
 // Métodos de `ws`: sesión, configuración y favoritos.
 import { api, type Feature, type VaultConfig } from "../api";
-import { noteTab, findNode } from "./util";
+import { noteTab, findNode, HOME } from "./util";
 import { t, tError } from "../i18n.svelte";
 import type { Workspace, SessionState } from "../workspace.svelte";
 
@@ -22,6 +22,7 @@ export const session = {
       return;
     }
     this.ready = false;
+    let restored = false;
     await this.run(async () => {
       root = await api.setVault(root); // canónica, como las rutas del árbol
       this.saveTimers.forEach(clearTimeout);
@@ -39,13 +40,19 @@ export const session = {
       this.selectedDir = null;
       this.expanded = {};
       this.editorStates.clear();
-      await api.saveLastVault(root);
+      this.favorites = [];
+      this.favoritesBroken = false;
+      this.subjectBase = [];
+      // Antes que nada que pueda fallar: una bóveda abierta siempre se vigila.
+      await api.watchVault().catch((e) => { this.status = t("No se pueden vigilar los cambios externos: {error}", { error: tError(e) }); });
+      await api.saveLastVault(root).catch((e) => { this.status = tError(e); });
       await this.loadConfig();
       await this.refresh();
       await this.loadFavorites();
       await this.restoreState();
-      await api.watchVault().catch(() => {});
+      restored = true;
     });
+    this.unreadSession = restored ? null : this.session();
     this.ready = true;
   },
 
@@ -53,15 +60,19 @@ export const session = {
     const raw = await api.metaRead(".", "workspace.json");
     if (!raw) return;
     let st: Partial<SessionState>;
-    try { st = JSON.parse(raw); } catch { return; }
-    for (const k of st.expanded ?? []) this.expanded[k] = true;
-    this.selectedDir = st.selectedDir && findNode(this.tree, st.selectedDir) ? st.selectedDir : null;
+    st = JSON.parse(raw); // si está corrupta, `enter` avisa y no la pisa
+    // Rutas relativas a la bóveda; las sesiones antiguas las guardaban absolutas.
+    const abs = (p: string) => (p.startsWith(HOME) || /^([\\/]|[a-z]:)/i.test(p) ? p : `${this.vaultRoot}/${p}`);
+    for (const k of st.expanded ?? []) this.expanded[abs(k)] = true;
+    const dir = st.selectedDir ? abs(st.selectedDir) : null;
+    this.selectedDir = dir && findNode(this.tree, dir) ? dir : null;
     if (st.sideWidth) this.sideWidth = Math.min(520, Math.max(180, st.sideWidth));
     this.showSide = !this.compact && (st.showSide ?? true);
     if (!Object.keys(this.expanded).length) {
       for (const n of this.tree) if (n.is_dir) this.expanded[n.path] = true;
     }
-    for (const t of st.tabs ?? []) {
+    for (const saved of st.tabs ?? []) {
+      const t = { ...saved, path: abs(saved.path) };
       try {
         if (t.kind === "home") {
           // Las sesiones antiguas guardaban la carpeta de la asignatura.
@@ -72,16 +83,18 @@ export const session = {
         }
       } catch { /* el archivo ya no existe */ }
     }
-    const active = this.tabs.find((t) => t.path === st.active || (t.kind === "home" && st.active === this.folderOf(t.path)));
+    const last = st.active ? abs(st.active) : null;
+    const active = this.tabs.find((t) => t.path === last || (t.kind === "home" && last === this.folderOf(t.path)));
     this.activeId = (active ?? this.tabs[0])?.id ?? null;
   },
 
   session(this: Workspace) {
+    const rel = (p: string) => (p.startsWith(this.vaultRoot + "/") ? p.slice(this.vaultRoot!.length + 1) : p);
     const s: SessionState = {
-      tabs: this.tabs.map((t) => ({ path: t.path, kind: t.kind })),
-      active: this.active?.path ?? null,
-      selectedDir: this.selectedDir,
-      expanded: Object.keys(this.expanded).filter((k) => this.expanded[k]),
+      tabs: this.tabs.map((t) => ({ path: rel(t.path), kind: t.kind })),
+      active: this.active ? rel(this.active.path) : null,
+      selectedDir: this.selectedDir ? rel(this.selectedDir) : null,
+      expanded: Object.keys(this.expanded).filter((k) => this.expanded[k]).map(rel),
       sideWidth: this.sideWidth,
       showSide: this.compact || this.showSide,
     };
@@ -89,7 +102,7 @@ export const session = {
   },
 
   persistSoon(this: Workspace, json: string) {
-    if (!this.ready || !this.vaultRoot) return;
+    if (!this.ready || !this.vaultRoot || json === this.unreadSession) return;
     clearTimeout(this.persistTimer);
     this.persistTimer = setTimeout(() => api.metaWrite(".", "workspace.json", json).catch(() => {}), 300);
   },
@@ -97,9 +110,13 @@ export const session = {
   /** Guarda todo; false si alguna nota no se pudo guardar (no cerrar la ventana). */
   async flush(this: Workspace): Promise<boolean> {
     let ok = true;
-    for (const t of this.tabs) if (!(await this.saveAll(t.id))) ok = false;
+    for (const t of [...this.tabs]) {
+      await this.flushTitle(t.id);
+      if (!(await this.saveAll(t.id))) ok = false;
+    }
     await this.subjectSave;
-    if (this.ready && this.vaultRoot) {
+    await this.favoriteSave;
+    if (this.ready && this.vaultRoot && this.session() !== this.unreadSession) {
       clearTimeout(this.persistTimer);
       await api.metaWrite(".", "workspace.json", this.session()).catch(() => {});
     }
@@ -137,24 +154,31 @@ export const session = {
     return this.config?.funciones[feature] ?? true;
   },
 
+  // Nunca poda: un árbol incompleto borraría favoritos. El panel ya filtra al pintar.
   async loadFavorites(this: Workspace) {
     if (!this.vaultRoot) return;
-    const raw = await api.metaRead(".", "favorites.json").catch(() => null);
-    if (!raw) { this.favorites = []; return; }
+    const saving = this.favoriteSave;
     try {
-      const paths = JSON.parse(raw);
+      const raw = await api.metaRead(".", "favorites.json");
+      const paths = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(paths)) throw new Error("Formato inválido");
+      if (saving !== this.favoriteSave) return; // se marcó algo mientras se leía
+      this.favoritesBroken = false;
       this.favorites = paths
         .filter((path): path is string => typeof path === "string")
-        .map((path) => `${this.vaultRoot}/${path}`)
-        .filter((path) => findNode(this.tree, path) !== null);
+        .map((path) => `${this.vaultRoot}/${path}`);
     } catch {
-      this.favorites = [];
+      this.favoritesBroken = true;
+      this.status = t("No se puede leer favorites.json: los favoritos no se guardan");
     }
   },
 
   async saveFavorites(this: Workspace) {
     if (!this.vaultRoot) return;
+    if (this.favoritesBroken) {
+      this.status = t("No se puede leer favorites.json: los favoritos no se guardan");
+      return;
+    }
     const relative = this.favorites
       .filter((path) => path.startsWith(this.vaultRoot + "/"))
       .map((path) => path.slice(this.vaultRoot!.length + 1));
