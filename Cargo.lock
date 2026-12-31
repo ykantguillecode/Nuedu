@@ -2567,7 +2567,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "gtk",
  "notify",
@@ -2593,7 +2593,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-core"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "dunce",
  "serde",
@@ -2603,7 +2603,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-ocr"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "objc2",
  "objc2-foundation",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-papers"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "roxmltree",
  "serde",
@@ -2625,7 +2625,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-pdf"
-version = "1.0.0-alpha.4"
+version = "1.0.0-alpha.5"
 dependencies = [
  "pdf-extract",
  "pdfium-render",

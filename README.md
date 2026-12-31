@@ -10,7 +10,7 @@ Aplicación de escritorio para estudiantes: organiza los apuntes por asignatura 
 
 Las funciones descritas aquí son las de la rama actual; la última versión publicada puede no tenerlas todas.
 
-Versión 1.0.0-alpha.4 · GPL-3.0-or-later
+Versión 1.0.0-alpha.5 · GPL-3.0-or-later
 
 ## Qué es
 
