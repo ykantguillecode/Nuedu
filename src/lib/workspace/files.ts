@@ -240,6 +240,8 @@ export const files = {
         if (!this.subjectById(tab.path.slice(HOME.length))) this.drop(tab.id);
         continue;
       }
+      if (tab.kind === "file" && !this.nodesByPath.has(tab.path)) this.drop(tab.id);
+      if (tab.kind !== "note") continue;
       if (paths.length && !paths.includes(tab.path)) continue;
       try {
         let saved: string, disk: string;

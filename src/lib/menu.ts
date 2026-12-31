@@ -1,6 +1,14 @@
 import type { EditorView } from "@codemirror/view";
 import { bold, italic, strikethrough, inlineCode, bulletList, numberedList, taskList, quote, heading, codeBlock, link, image, inlineMath, displayMath } from "./editorCommands";
 import type { Node } from "./api";
+import type { Ambito } from "./api/estudio";
+import { anadirArchivo } from "./features/archivos";
+import { guardarArticulo } from "./features/articulos";
+import { guardarSeleccion } from "./features/escritorio";
+import { exportarSvg } from "./features/esquema";
+import { examinar, repasar } from "./features/estudio";
+import { capturar } from "./features/ocr";
+import { pluginItems } from "./features/plugins";
 import { t } from "./i18n.svelte";
 import { ws, type Tab } from "./workspace.svelte";
 
@@ -46,6 +54,7 @@ export function exportMenu(path: string): MenuItem[] {
     { label: t("Exportar como PDF…"), action: () => ws.exportPdfNote(path) },
     { label: t("Exportar como HTML…"), action: () => ws.exportPath(path, "html", name) },
     { label: t("Exportar como Markdown…"), action: () => ws.exportPath(path, "md", name) },
+    ...(ws.has("esquema") ? [{ label: t("Exportar esquema como SVG…"), action: () => exportarSvg(path) }] : []),
   ];
 }
 
@@ -56,6 +65,9 @@ export function newMenu(): MenuItem[] {
     { label: t("Nota") + dir, disabled: off, action: () => ws.newNote() },
     ...(ws.has("asignaturas") ? [{ label: t("Asignatura"), disabled: off, action: () => ws.newSubject() }] : []),
     ...(ws.has("importarPdf") ? [{ label: `${t("Importar PDF")}${dir}…`, disabled: off, action: () => ws.importPdf() }] : []),
+    { label: t("Añadir archivo…"), disabled: off, action: () => anadirArchivo() },
+    { label: t("Guardar artículo (DOI/PubMed)…"), disabled: off, action: () => guardarArticulo() },
+    { label: t("Capturar texto de la pantalla"), disabled: off, action: () => capturar() },
   ];
 }
 
@@ -72,6 +84,14 @@ function assignItems(n: Node): MenuItem[] {
   ];
 }
 
+export function studyItems(ambito: Ambito, nombre: string): MenuItem[] {
+  if (!ws.has("repaso")) return [];
+  return [
+    { label: t("Repasar tarjetas"), action: () => repasar(ambito, nombre) },
+    { label: t("Simular examen"), action: () => examinar(ambito, nombre) },
+  ];
+}
+
 // ---------- árbol de archivos ----------
 
 export function nodeMenu(n: Node, depth: number): MenuItem[] {
@@ -83,16 +103,17 @@ export function nodeMenu(n: Node, depth: number): MenuItem[] {
     ? [{ label: ws.favorites.includes(n.path) ? t("Quitar de favoritos") : t("Añadir a favoritos"), action: () => ws.toggleFavorite(n.path) }]
     : [];
   if (!n.is_dir) {
+    // Solo las notas tienen frontmatter: ni asignar, ni icono, ni exportar en lo demás.
+    const isNote = /\.md$/i.test(n.name);
     return [
       { label: t("Abrir"), action: () => ws.open(n.path) },
       ...star,
+      ...(isNote ? studyItems({ tipo: "nota", path: n.path }, n.name.replace(/\.md$/, "")) : []),
       sep,
-      ...assignItems(n),
+      ...(isNote ? assignItems(n) : []),
       { label: t("Mover a…"), action: () => ws.moveWithPicker(n.path) },
       { label: t("Renombrar…"), action: () => ws.renameEntry(n) },
-      ...iconItems,
-      sep,
-      ...exportMenu(n.path),
+      ...(isNote ? [...iconItems, sep, ...exportMenu(n.path)] : []),
       sep,
       { label: t("Mover a la papelera"), danger: true, action: () => ws.deleteEntry(n) },
     ];
@@ -104,6 +125,8 @@ export function nodeMenu(n: Node, depth: number): MenuItem[] {
     { label: t("Nueva nota"), action: () => { expand(); return ws.newNote(n.path); } },
     { label: depth === 0 ? t("Nueva subcarpeta") : t("Nueva carpeta"), action: () => { expand(); return ws.newDir(n); } },
     ...(ws.has("importarPdf") ? [{ label: t("Importar PDF aquí…"), action: () => { expand(); return ws.importPdf(n.path); } }] : []),
+    { label: t("Añadir archivo…"), action: () => { expand(); return anadirArchivo(n.path); } },
+    ...(subject ? studyItems({ tipo: "asignatura", id: subject.id }, subject.nombre) : []),
     { label: t("Exportar carpeta como PDF…"), action: () => ws.exportPdfDir(n.path) },
     ...star,
     sep,
@@ -117,7 +140,8 @@ export function nodeMenu(n: Node, depth: number): MenuItem[] {
 
 // ---------- hueco vacío del árbol ----------
 export function rootMenu(): MenuItem[] {
-  return [...newMenu(), sep, { label: t("Abrir otra carpeta…"), action: () => ws.openVault() }];
+  const study = ws.vaultRoot ? studyItems({ tipo: "boveda" }, ws.vaultName) : [];
+  return [...newMenu(), sep, ...study, { label: t("Abrir otra carpeta…"), action: () => ws.openVault() }];
 }
 
 // ---------- pestañas ----------
@@ -154,6 +178,7 @@ export function editorMenu(view: EditorView): MenuItem[] {
       },
     },
     { label: t("Copiar"), disabled: !has, action: async () => { await copy(); } },
+    { label: t("Guardar selección como nota nueva…"), disabled: !has, action: () => guardarSeleccion(view.state.sliceDoc(sel.from, sel.to)) },
     {
       label: t("Pegar"),
       action: async () => {
@@ -186,5 +211,6 @@ export function editorMenu(view: EditorView): MenuItem[] {
     { label: t("Fórmula en bloque"), action: () => { displayMath(view); } },
     { label: t("Insertar emoji…"), action: () => ws.insertEmoji() },
     { label: t("Insertar tabla"), action: () => ws.insertTable() },
+    ...pluginItems(),
   ];
 }

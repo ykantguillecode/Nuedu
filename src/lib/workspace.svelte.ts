@@ -14,9 +14,10 @@ import { dialogs } from "./workspace/dialogs";
 
 export { titleOf, sanitizeName, findNode, collectNotes, countNotes } from "./workspace/util";
 
-export type TabKind = "note" | "home";
+export type TabKind = "note" | "home" | "file" | "repaso" | "examen" | "plugin";
 // `saved`: último contenido conocido en disco. `sync`: el H1 sigue al nombre del archivo.
-// Las pestañas "home" tienen path `asignatura:<id>`.
+// Las pestañas "home" tienen path `asignatura:<id>`; las virtuales, `repaso:<ámbito>`,
+// `examen:<ámbito>` y `plugin:<id>`.
 export type Tab = {
   id: number; path: string; name: string; content: string; dirty: boolean; kind: TabKind;
   saved: string; sync: boolean;
@@ -59,6 +60,14 @@ export class Workspace {
   showMap = $state(false);
   status = $state("");
   dialog = $state<Dialog | null>(null);
+  /** Diálogos que esperan a que se conteste el actual. */
+  dialogQueue: Dialog[] = [];
+  /** Texto por guardar: abre `CaptureModal`. */
+  capture = $state<{ titulo: string; texto: string; fuente?: string; aviso?: string | null } | null>(null);
+  /** Abre `PaperModal`, con la carpeta de destino. */
+  paper = $state<{ dir: string | null } | null>(null);
+  /** Última pestaña de nota activa (para insertar desde el visor). */
+  lastNoteId = $state<number | null>(null);
   menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
 
   picker = $state<{ path: string; resolve: (v: string | null) => void } | null>(null);
@@ -80,7 +89,7 @@ export class Workspace {
     walk(this.tree);
     return map;
   });
-  notes = $derived.by(() => [...this.nodesByPath.values()].filter((n) => !n.is_dir));
+  notes = $derived.by(() => [...this.nodesByPath.values()].filter((n) => !n.is_dir && /\.md$/i.test(n.name)));
 
   ready = false;
   nextId = 1;

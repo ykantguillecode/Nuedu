@@ -30,6 +30,7 @@ pub struct Funciones {
     pub etiquetas: bool,
     pub esquema: bool,
     pub importar_pdf: bool,
+    pub repaso: bool,
     /// Claves de versiones más nuevas: se conservan al guardar.
     #[serde(flatten)]
     pub otros: serde_json::Map<String, serde_json::Value>,
@@ -37,7 +38,7 @@ pub struct Funciones {
 
 impl Default for Funciones {
     fn default() -> Self {
-        Funciones { asignaturas: true, favoritos: true, etiquetas: true, esquema: true, importar_pdf: true, otros: Default::default() }
+        Funciones { asignaturas: true, favoritos: true, etiquetas: true, esquema: true, importar_pdf: true, repaso: true, otros: Default::default() }
     }
 }
 
@@ -80,10 +81,10 @@ mod tests {
     #[test]
     fn claves_desconocidas_se_conservan() {
         let t = Tmp::new();
-        let f = t.file(".nuedu/config.json", r#"{"version":1,"tamano":15,"ancho":780,"nueva":1,"funciones":{"repaso":false}}"#);
+        let f = t.file(".nuedu/config.json", r#"{"version":1,"tamano":15,"ancho":780,"nueva":1,"funciones":{"otra":false}}"#);
         let v = Vault::open(t.path().to_str().unwrap()).unwrap();
         set(&v, &get(&v).unwrap().unwrap()).unwrap();
         let json: serde_json::Value = serde_json::from_str(&fs::read_to_string(f).unwrap()).unwrap();
-        assert_eq!((&json["nueva"], &json["funciones"]["repaso"]), (&1.into(), &false.into()));
+        assert_eq!((&json["nueva"], &json["funciones"]["otra"]), (&1.into(), &false.into()));
     }
 }

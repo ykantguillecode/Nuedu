@@ -1,7 +1,7 @@
 <!-- Vista virtual asignatura / parcial / nota: no depende de las carpetas. -->
 <script lang="ts">
   import { ws } from "./workspace.svelte";
-  import { contextmenu, nodeMenu, periodo, popup, type MenuItem } from "./menu";
+  import { contextmenu, nodeMenu, periodo, popup, studyItems, type MenuItem } from "./menu";
   import { dragsource } from "./dnd";
   import type { Node, Subject } from "./api";
   import Icon from "./Icon.svelte";
@@ -20,6 +20,7 @@
         const name = await ws.ask(t("Nombre del {periodo}", { periodo: periodo().uno.toLowerCase() }), t("Ej. {ejemplo}", { ejemplo: `${periodo().uno} 1` }));
         if (name) await ws.addParcial(s.id, name);
       } },
+      ...studyItems({ tipo: "asignatura", id: s.id }, s.nombre),
     ];
   }
 </script>
@@ -54,7 +55,7 @@
         {@const notes = ws.notesOf(s.id, p.id)}
         <div data-dropassign={pdrop} data-dropdir={ws.abs(p.carpeta) ?? ws.abs(s.carpeta) ?? ws.vaultRoot}>
           <div class="row group" class:drop={ws.dropTarget === pdrop}>
-            <button class="name" aria-expanded={isOpen(pkey)} onclick={() => toggle(pkey)}><Icon name={isOpen(pkey) ? "down" : "right"} size={13} />{p.nombre}<span class="count">{notes.length}</span></button>
+            <button class="name" use:contextmenu={() => studyItems({ tipo: "parcial", asignatura: s.id, id: p.id }, `${s.nombre} · ${p.nombre}`)} aria-expanded={isOpen(pkey)} onclick={() => toggle(pkey)}><Icon name={isOpen(pkey) ? "down" : "right"} size={13} />{p.nombre}<span class="count">{notes.length}</span></button>
             <button class="icon-btn sm act" title={t("Nueva nota en {nombre}", { nombre: p.nombre })} aria-label={t("Nueva nota en {nombre}", { nombre: p.nombre })} onclick={() => ws.newSubjectNote(s.id, p.id)}><Icon name="note" size={14} /></button>
           </div>
           {#if isOpen(pkey)}

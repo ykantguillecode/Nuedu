@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { ws } from "./workspace.svelte";
+  import { ws, type TabKind } from "./workspace.svelte";
   import { contextmenu, tabMenu } from "./menu";
   import { wheelx } from "./actions";
   import EditorToolbar from "./EditorToolbar.svelte";
-  import Icon from "./Icon.svelte";
+  import Icon, { type IconName } from "./Icon.svelte";
   import { t } from "./i18n.svelte";
+
+  const KIND_ICON: Record<Exclude<TabKind, "note">, IconName> = { home: "book", file: "file", repaso: "star", examen: "tasks", plugin: "code" };
 
   let strip = $state<HTMLDivElement>();
   let canLeft = $state(false);
@@ -167,7 +169,7 @@
         onkeydown={(e) => { if (e.key === "Enter") ws.activeId = tab.id; }}
         onauxclick={(e) => { if (e.button === 1) ws.close(tab.id); }}
       >
-        {#if ws.iconOf(tab)}<span class="ico">{ws.iconOf(tab)}</span>{:else if tab.kind === "home"}<Icon name="book" size={14} />{/if}
+        {#if ws.iconOf(tab)}<span class="ico">{ws.iconOf(tab)}</span>{:else if tab.kind !== "note"}<Icon name={KIND_ICON[tab.kind]} size={14} />{/if}
         <span class="label">{tab.name}</span>
         <button class="x" title={t("Cerrar (Ctrl+W)")} aria-label={t("Cerrar {nombre}", { nombre: tab.name })} onclick={(e) => { e.stopPropagation(); ws.close(tab.id); }}>
           <Icon name={tab.dirty ? "dot" : "x"} size={13} />

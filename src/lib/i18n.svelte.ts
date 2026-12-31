@@ -1,5 +1,14 @@
 // Idioma de la aplicación (no de la bóveda). La clave es el texto en español;
 // así también se traducen los errores que llegan de Rust.
+import estudio from "./i18n/estudio";
+import esquema from "./i18n/esquema";
+import articulos from "./i18n/articulos";
+import archivos from "./i18n/archivos";
+import escritorio from "./i18n/escritorio";
+import ocr from "./i18n/ocr";
+import plugins from "./i18n/plugins";
+import buscadores from "./i18n/buscadores";
+
 export type Lang = "es" | "en";
 
 function initial(): Lang {
@@ -41,7 +50,7 @@ export function tError(error: unknown): string {
   return t(s);
 }
 
-export const en: Record<string, string> = {
+const base: Record<string, string> = {
   // Periodos
   "Parcial": "Midterm",
   "Parciales": "Midterms",
@@ -421,4 +430,9 @@ export const en: Record<string, string> = {
   "No se puede leer favorites.json: los favoritos no se guardan": "Cannot read favorites.json: favorites are not being saved",
   "Se esperaban bytes": "Expected bytes",
   "El archivo no es un PDF": "The file is not a PDF",
+  "No implementado": "Not implemented yet",
 };
+
+/** La base y un módulo por función; `i18n.test.mjs` comprueba que no se contradigan. */
+export const modules = [base, estudio, esquema, articulos, archivos, escritorio, ocr, plugins, buscadores];
+export const en: Record<string, string> = Object.assign({}, ...modules);

@@ -7,10 +7,12 @@
   import Icon, { type IconName } from "./Icon.svelte";
   import { i18n, setLang, t } from "./i18n.svelte";
   import { setTheme, theme } from "./theme.svelte";
+  import IntegrationSettings from "./IntegrationSettings.svelte";
+  import PluginSettings from "./PluginSettings.svelte";
 
   let { open, onclose }: { open: boolean; onclose: () => void } = $props();
 
-  const STEPS = $derived([t("Estudios"), t("Asignaturas"), t("Escritura"), t("Funciones")]);
+  const STEPS = $derived([t("Estudios"), t("Asignaturas"), t("Escritura"), t("Funciones"), t("Integración"), t("Plugins")]);
   const STUDIES = $derived([
     { id: "universidad", label: t("Universidad"), hint: t("Parciales") },
     { id: "instituto", label: t("Instituto"), hint: t("Trimestres") },
@@ -22,6 +24,7 @@
     { id: "etiquetas", icon: "tag", label: t("Etiquetas"), hint: t("Agrupar notas por tema") },
     { id: "esquema", icon: "map", label: t("Esquema"), hint: t("Mapa de los apartados de una nota") },
     { id: "importarPdf", icon: "pdf", label: t("Importar PDF"), hint: t("Convertir apuntes en PDF a notas") },
+    { id: "repaso", icon: "tasks", label: t("Repaso"), hint: t("Tarjetas y exámenes a partir de tus apuntes") },
   ]);
   const THEMES = $derived([
     { id: "light", icon: "sun", label: t("Claro") },
@@ -30,7 +33,7 @@
   ] as const);
   const defaults = (): VaultConfig => ({
     version: 1, estudios: "universidad", fuente: "display", tamano: 15, ancho: 780,
-    funciones: { asignaturas: true, favoritos: true, etiquetas: true, esquema: true, importarPdf: true },
+    funciones: { asignaturas: true, favoritos: true, etiquetas: true, esquema: true, importarPdf: true, repaso: true },
   });
 
   let el: HTMLDialogElement;
@@ -131,7 +134,7 @@
           <strong>{t("Ciclo de Krebs")}</strong><br />
           {t("Oxida el acetil-CoA a CO₂ y genera poder reductor (NADH y FADH₂) para la cadena respiratoria.")}
         </div>
-      {:else}
+      {:else if step === 3}
         <h3>{t("Qué quieres ver")}</h3>
         <p>{t("Desactivar algo solo lo oculta: no borra datos y puedes recuperarlo en Ajustes.")}</p>
         <ul class="features">
@@ -139,6 +142,12 @@
             <li><label class="feature"><Icon name={f.icon} /><span><b>{f.label}</b><small>{f.hint}</small></span><input type="checkbox" bind:checked={cfg.funciones[f.id]} /></label></li>
           {/each}
         </ul>
+      {:else if step === 4}
+        <h3>{t("Integración")}</h3>
+        <IntegrationSettings />
+      {:else}
+        <h3>{t("Plugins")}</h3>
+        <PluginSettings />
       {/if}
     </div>
 

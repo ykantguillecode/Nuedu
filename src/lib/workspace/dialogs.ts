@@ -9,19 +9,25 @@ import type { Workspace, Tab, Dialog } from "../workspace.svelte";
 export const dialogs = {
   ask(this: Workspace, label: string, placeholder = "", initial = ""): Promise<string | null> {
     return new Promise((resolve) => {
-      this.dialog = { kind: "prompt", label, placeholder, initial, okText: t("Aceptar"), resolve: resolve as Dialog["resolve"] };
+      this.openDialog({ kind: "prompt", label, placeholder, initial, okText: t("Aceptar"), resolve: resolve as Dialog["resolve"] });
     });
   },
 
   confirm(this: Workspace, label: string, okText = t("Aceptar")): Promise<boolean> {
     return new Promise((resolve) => {
-      this.dialog = { kind: "confirm", label, placeholder: "", initial: "", okText, resolve: resolve as Dialog["resolve"] };
+      this.openDialog({ kind: "confirm", label, placeholder: "", initial: "", okText, resolve: resolve as Dialog["resolve"] });
     });
+  },
+
+  /** Uno cada vez: pisar el abierto dejaría su promesa sin resolver. */
+  openDialog(this: Workspace, d: Dialog) {
+    if (this.dialog) this.dialogQueue.push(d);
+    else this.dialog = d;
   },
 
   answer(this: Workspace, value: string | boolean | null) {
     const d = this.dialog;
-    this.dialog = null;
+    this.dialog = this.dialogQueue.shift() ?? null;
     if (!d) return;
     if (d.kind === "confirm") d.resolve(value === true);
     else d.resolve(typeof value === "string" && value.trim() ? value.trim() : null);
@@ -82,7 +88,8 @@ export const dialogs = {
 
   iconOf(this: Workspace, tab: Tab): string {
     if (tab.kind === "note") return readProps(tab.content).icono || this.nodesByPath.get(tab.path)?.icon || "";
-    return this.nodesByPath.get(this.folderOf(tab.path) ?? "")?.icon || "";
+    if (tab.kind === "file") return this.nodesByPath.get(tab.path)?.icon || "";
+    return tab.kind === "home" ? this.nodesByPath.get(this.folderOf(tab.path) ?? "")?.icon || "" : "";
   },
 
   insertTable(this: Workspace, rows = 3, cols = 3) {

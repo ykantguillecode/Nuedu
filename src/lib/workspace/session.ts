@@ -1,6 +1,6 @@
 // Métodos de `ws`: sesión, configuración y favoritos.
 import { api, type Feature, type VaultConfig } from "../api";
-import { noteTab, findNode, HOME } from "./util";
+import { noteTab, findNode, lastSeg, HOME } from "./util";
 import { t, tError } from "../i18n.svelte";
 import type { Workspace, SessionState } from "../workspace.svelte";
 
@@ -78,7 +78,9 @@ export const session = {
           // Las sesiones antiguas guardaban la carpeta de la asignatura.
           const subject = this.findSubject(t.path);
           if (subject) this.tabs.push(this.homeTab(subject));
-        } else {
+        } else if (t.kind === "file") {
+          if (this.nodesByPath.has(t.path)) this.openView("file", t.path, lastSeg(t.path));
+        } else if (t.kind === "note") {
           this.tabs.push(noteTab(this.nextId++, t.path, await api.read(t.path)));
         }
       } catch { /* el archivo ya no existe */ }
@@ -90,9 +92,11 @@ export const session = {
 
   session(this: Workspace) {
     const rel = (p: string) => (p.startsWith(this.vaultRoot + "/") ? p.slice(this.vaultRoot!.length + 1) : p);
+    // Las vistas virtuales (repaso, examen, plugin) no se recuperan.
+    const kept = this.tabs.filter((t) => t.kind === "note" || t.kind === "home" || t.kind === "file");
     const s: SessionState = {
-      tabs: this.tabs.map((t) => ({ path: rel(t.path), kind: t.kind })),
-      active: this.active ? rel(this.active.path) : null,
+      tabs: kept.map((t) => ({ path: rel(t.path), kind: t.kind })),
+      active: this.active && kept.includes(this.active) ? rel(this.active.path) : null,
       selectedDir: this.selectedDir ? rel(this.selectedDir) : null,
       expanded: Object.keys(this.expanded).filter((k) => this.expanded[k]).map(rel),
       sideWidth: this.sideWidth,

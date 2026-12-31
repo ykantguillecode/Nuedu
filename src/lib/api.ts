@@ -15,7 +15,7 @@ export type Subject = {
   color: string; profesor: string; creditos: string; cuatrimestre: string;
   descripcion: string; parciales: Parcial[];
 };
-export type Feature = "asignaturas" | "favoritos" | "etiquetas" | "esquema" | "importarPdf";
+export type Feature = "asignaturas" | "favoritos" | "etiquetas" | "esquema" | "importarPdf" | "repaso";
 export type VaultConfig = {
   version: 1; estudios: "universidad" | "instituto" | "libre";
   fuente: "display" | "serif"; tamano: number; ancho: number;
@@ -57,6 +57,8 @@ export const api = {
     invoke<Guardado>("save_note", { path, expected, content }),
   createDir: (parent: string, name: string) => invoke<string>("create_dir", { parent, name }),
   createNote: (dir: string, name: string) => invoke<string>("create_note", { dir, name }),
+  /** `body` es la nota completa; el título ya saneado. */
+  noteAdd: (dir: string, title: string, body: string) => invoke<string>("note_add", { dir, title, body }),
   importPdfs: async (
     dir: string,
     onProgress?: (done: number, total: number, file: string | null) => void

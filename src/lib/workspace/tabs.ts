@@ -37,6 +37,17 @@ export const tabs = {
     if (this.compact) this.showSide = false;
   },
 
+  /** Pestaña sin texto editable (archivo, repaso, examen o plugin); una por ruta. */
+  openView(this: Workspace, kind: "file" | "repaso" | "examen" | "plugin", path: string, name: string) {
+    let tab = this.tabByPath(path);
+    if (!tab) {
+      this.tabs.push({ id: this.nextId++, path, name, content: "", saved: "", dirty: false, sync: false, kind });
+      tab = this.tabByPath(path)!;
+    }
+    this.activeId = tab.id;
+    if (this.compact) this.showSide = false;
+  },
+
   setContent(this: Workspace, id: number, text: string) {
     const tab = this.byId(id);
     if (!tab || tab.kind !== "note") return;

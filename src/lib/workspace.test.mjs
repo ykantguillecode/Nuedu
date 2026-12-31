@@ -228,3 +228,20 @@ test("el nombre se corta por caracteres y a 200 bytes", async () => {
   assert.equal(sanitizeName("a".repeat(119) + "🧬b"), "a".repeat(119) + "🧬");
   assert.equal(sanitizeName("🧬".repeat(80)), "🧬".repeat(50));
 });
+
+test("los diálogos se encolan sin pisarse", async () => {
+  const first = ws.confirm("uno");
+  const second = ws.ask("dos");
+  assert.equal(ws.dialog.label, "uno");
+  ws.answer(true);
+  assert.equal(ws.dialog.label, "dos");
+  ws.answer("x");
+  assert.deepEqual([await first, await second, ws.dialog], [true, "x", null]);
+});
+
+test("las vistas virtuales no se persisten", () => {
+  ws.openView("repaso", "repaso:boveda", "Repaso");
+  const s = JSON.parse(ws.session());
+  assert.deepEqual([s.tabs.filter((t) => t.kind === "repaso"), s.active], [[], null]);
+  ws.drop(ws.activeId);
+});

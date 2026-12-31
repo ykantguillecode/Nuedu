@@ -19,6 +19,12 @@
   import { contextmenu, exportMenu, newMenu, popup, rootMenu } from "$lib/menu";
   import { ws } from "$lib/workspace.svelte";
   import MindMap from "$lib/MindMap.svelte";
+  import TabView from "$lib/TabView.svelte";
+  import CaptureModal from "$lib/CaptureModal.svelte";
+  import PaperModal from "$lib/PaperModal.svelte";
+  import StatusExtras from "$lib/StatusExtras.svelte";
+  import * as escritorio from "$lib/features/escritorio";
+  import * as plugins from "$lib/features/plugins";
   import { openSearchPanel } from "@codemirror/search";
   import { t } from "$lib/i18n.svelte";
 
@@ -88,6 +94,8 @@
 
   onMount(() => {
     ws.init();
+    escritorio.init();
+    plugins.init();
     const offs: (() => void)[] = [];
     getCurrentWindow().onCloseRequested(async (event) => {
       await commitEdits();
@@ -104,6 +112,10 @@
     ws.compact = compact;
     ws.showSide = !compact;
     showProps = !compact;
+  });
+
+  $effect(() => {
+    if (ws.active?.kind === "note") ws.lastNoteId = ws.active.id;
   });
 
   $effect(() => {
@@ -224,11 +236,13 @@
       <div class="editor">
         {#if ws.active?.kind === "home"}
           {#key ws.active.id}<SubjectHome id={ws.active.path.slice("asignatura:".length)} />{/key}
-        {:else if ws.active}
+        {:else if ws.active?.kind === "note"}
           <div class="note">
             <div class="cm"><Editor id={ws.active.id} doc={ws.active.content} /></div>
           </div>
           {#if ws.showMap && ws.has("esquema")}<MindMap />{/if}
+        {:else if ws.active}
+          {#key ws.active.id}<TabView tab={ws.active} />{/key}
         {:else}
           <div class="empty">
             <h2>Nuedu</h2>
@@ -241,6 +255,7 @@
                 <button class="btn primary" onclick={() => ws.openVault()}><Icon name="open" size={16} />{t("Abrir carpeta")}</button>
               {/if}
             </div>
+            <StatusExtras empty />
             <small>{t("Ctrl+O abrir · Ctrl+\\ barra lateral · Ctrl+S guardar · Ctrl+W cerrar pestaña")}</small>
           </div>
         {/if}
@@ -269,6 +284,7 @@
     <button class="chip" title={t("Abrir otra carpeta (Ctrl+O)")} onclick={() => ws.openVault()}><Icon name="open" size={13} />{ws.vaultRoot ? ws.vaultName : t("Sin carpeta")}</button>
     <span class="msg" role="status">{ws.status}</span>
     <span class="spacer"></span>
+    <StatusExtras />
     {#if ws.active?.kind === "note"}<span>{t("{n} palabras", { n: words })}</span>{/if}
   </footer>
 
@@ -278,6 +294,8 @@
 
   <SetupWizard open={showSetup || ws.needsSetup} onclose={() => (showSetup = false)} />
   <PromptModal />
+  <CaptureModal />
+  <PaperModal />
   <FolderPicker />
   <EmojiPicker />
   <ContextMenu />

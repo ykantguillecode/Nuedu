@@ -1,4 +1,6 @@
 //! Extracción de texto de PDF y limpieza a Markdown.
+pub mod viewer;
+
 use pdfium_render::prelude::*;
 use regex::Regex;
 use std::{panic, path::Path};

@@ -8,3 +8,4 @@ license.workspace = true
 pdf-extract = "0.12.1"
 pdfium-render = "0.8"
 regex = "1.13.1"
+serde = { version = "1", features = ["derive"] }
