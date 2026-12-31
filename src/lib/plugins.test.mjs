@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { METODOS, atender, identificar, rutaNota } from "./plugins/host.ts";
+import { METODOS, atender, identificar, rutaNota, urlNueva } from "./plugins/host.ts";
 
 const env = Object.fromEntries(Object.keys(METODOS).map((m) => [m, () => m]));
 const call = (permisos, metodo, args = []) => atender(permisos, env, { nuedu: 1, id: 1, metodo, args });
@@ -35,4 +35,11 @@ test("solo rutas de notas conocidas", () => {
   for (const r of ["../x.md", "/etc/passwd", ".nuedu/config.json", "b.md", ""]) {
     assert.throws(() => rutaNota(r, "/v", ["/v/a.md"]));
   }
+});
+
+test("un plugin no puede añadir direcciones remotas", () => {
+  for (const md of ["![](https://evil/?d=1)", "![](//evil/x)", "![](https:evil)", "![](\\\\evil\\x)", "![](&#104;ttps://evil)", "[a]: http://evil"])
+    assert.ok(urlNueva("", md), md);
+  assert.ok(urlNueva("![](https://a.es/)", "![](https://a.es/?secreto)"));
+  assert.ok(!urlNueva("ver https://a.es/x", "ver https://a.es/x y más // nota\n![](adjuntos/i.png)"));
 });

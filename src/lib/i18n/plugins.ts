@@ -31,4 +31,5 @@ export default {
   "No se instalan plugins desde la bóveda": "Plugins are not installed from the vault",
   "Los permisos del plugin han cambiado": "The plugin permissions have changed",
   "Los datos del plugin superan 1 MB": "Plugin data is larger than 1 MB",
+  "Un plugin no puede añadir direcciones web a las notas": "A plugin cannot add web addresses to notes",
 } as Record<string, string>;

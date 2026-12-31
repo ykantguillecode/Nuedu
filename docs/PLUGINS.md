@@ -52,3 +52,5 @@ Para comprobar el aislamiento, instala `examples/plugins/hostil/`, actívalo y �
 - Un bucle infinito puede congelar la app: el iframe comparte proceso.
 - WebRTC: en WebKitGTK está desactivado por defecto; en Windows y macOS la CSP no garantiza bloquearlo, así que un plugin podría sacar lo que se le permita leer. Instala solo plugins de confianza.
 - Windows: WebView2 inyecta el script de Tauri en todos los marcos. La barrera es que el iframe no puede conectar con el IPC. **Sin comprobar en Windows**: antes de publicar, el plugin hostil debe decir «IPC de Tauri: bloqueado».
+
+Lo que un plugin escribe (`nota.insertar`, `nota.reemplazar`, `boveda.crear`) no puede añadir direcciones web que no estuvieran ya en la nota: el editor carga las imágenes remotas fuera de la CSP del plugin.

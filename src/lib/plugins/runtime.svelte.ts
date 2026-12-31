@@ -8,7 +8,7 @@ import { t, tError } from "../i18n.svelte";
 import { ws } from "../workspace.svelte";
 import { sanitizeName } from "../workspace/util";
 import type { MenuItem } from "../menu";
-import { atender, identificar, rutaNota, type Env } from "./host";
+import { atender, identificar, rutaNota, type Env, urlNueva } from "./host";
 
 type Frame = { plugin: Plugin; el: HTMLIFrameElement; loads: number; commands: Map<string, string> };
 
@@ -40,6 +40,7 @@ async function edit(change: (length: number, from: number, to: number) => { from
   if (state) {
     const { from, to } = state.selection.main;
     const tr = state.update({ changes: change(state.doc.length, from, to) });
+    sinRed(state.doc.toString(), tr.state.doc.toString());
     if (view) view.dispatch(tr); // el editor avisa a `setContent`
     else {
       ws.editorStates.set(tab.id, tr.state); // conserva el historial de deshacer
@@ -47,9 +48,16 @@ async function edit(change: (length: number, from: number, to: number) => { from
     }
   } else {
     const c = change(tab.content.length, tab.content.length, tab.content.length);
-    ws.setContent(tab.id, tab.content.slice(0, c.from) + c.insert + tab.content.slice(c.to));
+    const nuevo = tab.content.slice(0, c.from) + c.insert + tab.content.slice(c.to);
+    sinRed(tab.content, nuevo);
+    ws.setContent(tab.id, nuevo);
   }
   if (!(await ws.saveNow(tab.id))) throw new Error(ws.status);
+}
+
+// El editor carga solo las imágenes remotas, fuera de la CSP del plugin: sería una vía de salida.
+function sinRed(antes: string, despues: string) {
+  if (urlNueva(antes, despues)) throw new Error(t("Un plugin no puede añadir direcciones web a las notas"));
 }
 
 function vaultRoot(): string {
@@ -80,6 +88,7 @@ function env(f: Frame): Env {
       if (dir !== root && !ws.nodesByPath.get(dir)?.is_dir) throw new Error(t("No existe esa carpeta"));
       const title = sanitizeName(nombre);
       if (!title) throw new Error(t("Nombre no válido"));
+      sinRed("", contenido);
       const path = await api.noteAdd(dir, title, contenido);
       await ws.refresh();
       return path.slice(root.length + 1);
@@ -163,7 +172,8 @@ export function mount(id: string, slot: HTMLElement): (() => void) | null {
   return () => {
     observer.disconnect();
     window.removeEventListener("resize", place);
-    f.el.style.visibility = "hidden";
+    // Con tamaño, WebKitGTK le entrega el clic derecho aunque esté oculto.
+    Object.assign(f.el.style, { visibility: "hidden", width: "0", height: "0" });
   };
 }
 

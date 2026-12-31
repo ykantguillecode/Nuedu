@@ -39,5 +39,5 @@ test("un enlace pide confirmación y solo abre archivos de la bóveda", async ()
 
 test("el texto ajeno se desactiva y no se guarda sin pasar por la ventana", async () => {
   await atender({ tipo: "GuardarTexto", texto: "<img src=x onerror=a()> ![](http://x)", titulo: "T", fuente: "" });
-  assert.equal(ws.capture.texto, "\\<img src=x onerror=a()> !\\[]\\(http://x)");
+  assert.equal(ws.capture.texto, "&lt;img src=x onerror=a()> !\\[]\\(http://x)");
 });

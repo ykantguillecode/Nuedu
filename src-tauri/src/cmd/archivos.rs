@@ -15,6 +15,7 @@ use crate::{media::Servidor, pdf_lib_dir, state::{AppState, St}};
 const EJECUTABLES: &[&str] = &[
     "exe", "bat", "cmd", "com", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "msi", "msc", "lnk", "scr", "pif",
     "cpl", "hta", "reg", "jar", "desktop", "sh", "run", "bin", "app", "appimage", "command",
+    "py", "pyw", "url", "scf", "ws", "wsh", "msp", "application", "appref-ms", "chm", "terminal", "tool", "workflow", "pkg",
 ];
 
 fn ejecutable(path: &Path) -> bool {

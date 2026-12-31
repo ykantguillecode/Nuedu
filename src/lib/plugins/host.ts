@@ -45,3 +45,14 @@ export function rutaNota(rel: string, root: string, notas: string[]): string {
   if (!notas.includes(path)) throw new Error("No existe esa nota");
   return path;
 }
+
+// Cualquier forma que el WebView trate como remota: `http:`, `https:`, `//host` y con barras invertidas.
+const URL_REMOTA = /https?:[^\s)>\]"'`]*|(?<![\w:\\/])[\\/]{2}[^\s)>\]"'`]+/gi;
+const urls = (md: string) =>
+  md.replace(/&#(x[0-9a-f]+|\d+);/gi, (_, n: string) => String.fromCodePoint(Math.min(Number("0" + n), 0x10ffff))).match(URL_REMOTA) ?? [];
+
+/** ¿`despues` contiene alguna dirección web que no estuviera en `antes`? */
+export function urlNueva(antes: string, despues: string): boolean {
+  const ya = new Set(urls(antes));
+  return urls(despues).some((u) => !ya.has(u));
+}

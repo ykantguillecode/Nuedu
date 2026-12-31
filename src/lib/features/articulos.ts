@@ -10,7 +10,7 @@ export function guardarArticulo(dir?: string) {
 }
 
 // El texto viene de fuera: sin HTML, imágenes ni enlaces al exportar la nota.
-export const inerte = (s: string) => s.replace(/<(?=[A-Za-z/!?])/g, "\\<").replace(/!\[/g, "!\\[").replace(/\]\(/g, "]\\(");
+export const inerte = (s: string) => s.replace(/<(?=[A-Za-z/!?])/g, "&lt;").replace(/!\[/g, "!\\[").replace(/\]\(/g, "]\\(");
 
 /** La nota completa: frontmatter, cita, resumen y hueco para apuntes. */
 export function notaArticulo(a: Articulo, asignatura = ""): string {

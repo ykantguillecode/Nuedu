@@ -147,10 +147,19 @@ fn base() -> Result<PathBuf, String> {
 
 /// En una AppImage el ejecutable vive en un montaje temporal: vale `$APPIMAGE`.
 pub(crate) fn exe() -> Result<String, String> {
-    match env::var("APPIMAGE") {
-        Ok(a) => Ok(a),
-        Err(_) => env::current_exe().map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string()),
+    if let Some(a) = appimage() {
+        return Ok(a);
     }
+    env::current_exe().map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string())
+}
+
+/// `$APPIMAGE` se hereda: solo es la nuestra si el ejecutable está dentro de su `$APPDIR`.
+fn appimage() -> Option<String> {
+    propia(env::var("APPIMAGE").ok(), env::var_os("APPDIR").map(PathBuf::from), env::current_exe().ok()?)
+}
+
+fn propia(appimage: Option<String>, appdir: Option<PathBuf>, exe: PathBuf) -> Option<String> {
+    appimage.filter(|_| appdir.is_some_and(|d| d.is_absolute() && exe.starts_with(d)))
 }
 
 fn en_path(programa: &str) -> bool {
@@ -185,7 +194,7 @@ pub(crate) fn poner(_app: &AppHandle, id: &str, activa: bool) -> Result<(), Stri
 
 /// Una AppImage movida o actualizada cambia de ruta: se reescribe lo instalado.
 pub(crate) fn iniciar(_app: &AppHandle) {
-    let (Ok(exe), Ok(base)) = (env::var("APPIMAGE"), base()) else { return };
+    let (Some(exe), Ok(base)) = (appimage(), base()) else { return };
     for id in IDS {
         if instalada(&base, id) {
             let _ = escribir(&base, &exe, id, true);
@@ -196,6 +205,15 @@ pub(crate) fn iniciar(_app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn appimage_heredada_de_otro_programa_no_cuenta() {
+        let a = Some("/opt/Otra.AppImage".to_string());
+        let montaje = Some(PathBuf::from("/tmp/.mount_x"));
+        assert_eq!(propia(a.clone(), montaje.clone(), "/usr/bin/nuedu".into()), None);
+        assert_eq!(propia(a.clone(), None, "/usr/bin/nuedu".into()), None);
+        assert_eq!(propia(a.clone(), montaje, "/tmp/.mount_x/usr/bin/nuedu".into()), a);
+    }
 
     #[test]
     fn instala_y_quita_sin_tocar_lo_ajeno() {

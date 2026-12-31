@@ -166,12 +166,12 @@
 </dialog>
 
 <style>
-  dialog { width: min(600px, calc(100vw - 32px)); height: min(600px, calc(100vh - 32px)); padding: 0; background: var(--side); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 60px var(--shadow); overflow: hidden; }
+  dialog { width: min(660px, calc(100vw - 32px)); height: min(600px, calc(100vh - 32px)); padding: 0; background: var(--side); color: var(--text); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 20px 60px var(--shadow); overflow: hidden; }
   dialog[open] { display: flex; flex-direction: column; }
   dialog::backdrop { background: var(--backdrop); }
   header { padding: 20px 24px 0; }
   h2 { margin: 0 0 14px; font-size: 18px; color: var(--strong); }
-  ol { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--border); }
+  ol { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; border-bottom: 1px solid var(--border); }
   ol button { display: flex; align-items: center; gap: 6px; padding: 6px 8px 8px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
   ol button span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--raised); font-size: 11px; }
   ol button.on { color: var(--strong); border-bottom-color: var(--accent); }

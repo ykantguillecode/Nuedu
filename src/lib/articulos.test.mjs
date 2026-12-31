@@ -28,7 +28,7 @@ test("la nota lleva frontmatter, cita y resumen sin HTML ni imágenes", () => {
   assert.ok(md.startsWith("---\ntipo: articulo\nasignatura: Genética\ndoi: 10.1/AbC\npmid: 123\n"));
   assert.ok(md.includes('autores: [Ana Pérez, "Bo Li, Jr."]\nrevista: "PloS: one"\nanio: 2007\n'));
   assert.equal(readProps(md).asignatura, "Genética");
-  assert.ok(md.includes("# Gene \\<img src=x> study\n\nAna Pérez, Bo Li, Jr. (2007). *PloS: one*. https://"));
+  assert.ok(md.includes("# Gene &lt;img src=x> study\n\nAna Pérez, Bo Li, Jr. (2007). *PloS: one*. https://"));
   assert.ok(md.includes("## Resumen\n\n!\\[x]\\(http://e) p < 0.05\n\n## Mis notas\n\n"));
 });
 
@@ -46,4 +46,9 @@ test("encuentra la nota que ya tiene el DOI o el PMID", async () => {
   assert.equal(await buscarArticulo(a), "por-pmid.md");
   files.set("por-doi.md", '---\ndoi: "10.1/abc"\n---\n');
   assert.equal(await buscarArticulo(a), "por-doi.md");
+});
+
+test("una barra invertida no reactiva el HTML ajeno", async () => {
+  const { inerte } = await import("./features/articulos.ts");
+  assert.ok(!inerte('\\<img src="http://e/x">').includes("<"));
 });

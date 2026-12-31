@@ -151,7 +151,9 @@ pub fn corregir(p: &[Pregunta], r: &[Respuesta], penalizacion: f64) -> Resultado
                 },
                 TipoPregunta::Corta => propios.unwrap_or_else(|| {
                     let dada = normalizar(&r.texto);
-                    f64::from(!dada.is_empty() && dada == normalizar(&q.respuesta))
+                    // Las tablas responden "Cabecera: valor": vale el valor solo.
+                    let valor = q.respuesta.split_once(": ").filter(|(c, v)| c.split_whitespace().count() <= 3 && !v.contains('\n'));
+                    f64::from(!dada.is_empty() && (dada == normalizar(&q.respuesta) || valor.is_some_and(|(_, v)| dada == normalizar(v))))
                 }),
                 TipoPregunta::Desarrollo => propios.unwrap_or(0.0),
             }
@@ -243,5 +245,14 @@ mod tests {
         let f = t.file(".nuedu/examenes.json", "{roto");
         assert!(terminar(&v, Ambito::Boveda, &[], &[], 0.0, 5).aviso.is_some());
         assert_eq!(std::fs::read_to_string(f).unwrap(), "{roto");
+    }
+
+    #[test]
+    fn corta_acepta_el_valor_de_una_tabla_sin_su_cabecera() {
+        let o = Opciones { n: 1, tipos: vec![Corta], semilla: 1 };
+        let mut p = generar(&tarjetas(), &o);
+        p[0].respuesta = "Función: ADN".into();
+        let r = [Respuesta { opcion: None, texto: "adn".into(), puntos: None }];
+        assert_eq!(corregir(&p, &r, 0.0).nota, 10.0);
     }
 }

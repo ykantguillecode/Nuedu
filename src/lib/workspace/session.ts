@@ -23,6 +23,7 @@ export const session = {
     }
     this.ready = false;
     let restored = false;
+    this.status = ""; // que no quede el error de un intento anterior
     await this.run(async () => {
       root = await api.setVault(root); // canónica, como las rutas del árbol
       this.saveTimers.forEach(clearTimeout);
