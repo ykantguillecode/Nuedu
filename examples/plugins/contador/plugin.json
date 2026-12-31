@@ -1,0 +1,8 @@
+{
+  "id": "contador",
+  "nombre": "Contador de palabras",
+  "version": "1.0.0",
+  "api": 1,
+  "entrada": "index.html",
+  "permisos": ["nota.leer", "nota.escribir"]
+}

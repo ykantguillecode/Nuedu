@@ -31,7 +31,7 @@ Leyenda: ✅ completo · ◐ parcial o mediante plugin · ❌ no tiene
 | Vista dividida | ❌ | ✅ | ◐ panel lateral |
 | Lienzo | ❌ | ✅ Canvas | ❌ |
 | Bases de datos y vistas | ❌ | ◐ Bases | ✅ |
-| Plugins y temas | ❌ | ✅ | ❌ |
+| Plugins y temas | ◐ plugins aislados, sin temas | ✅ | ❌ |
 | Apps móviles | ❌ | ✅ | ✅ |
 | Windows y macOS | ❌ (solo Linux probado) | ✅ | ✅ |
 
@@ -60,7 +60,7 @@ Orden por valor para estudiar dividido por coste. Cada fase se cierra con su cri
 ## Descartado
 
 - **Bases de datos tipo Notion:** complejidad muy alta y poco uso al tomar apuntes.
-- **Sistema de plugins:** obliga a estabilizar una API y penaliza arranque y seguridad.
+- **Tienda de plugins:** los plugins se instalan desde una carpeta (ver `docs/PLUGINS.md`).
 - **Grafo global:** vistoso, casi sin uso para estudiar.
 - **Editor de bloques:** rompe el Markdown portable; arrastrar secciones desde el esquema cubre el caso.
 - **Todo lo que dependa de la nube.**

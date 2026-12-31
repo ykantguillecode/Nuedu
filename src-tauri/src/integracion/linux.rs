@@ -1,0 +1,183 @@
+//! Ficheros del usuario en `~/.local/share`: lanzador y menús de Dolphin, Nautilus y Nemo.
+use std::{
+    env, fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+use tauri::AppHandle;
+
+use super::Integracion;
+
+/// Distingue lo que escribió Nuedu: lo demás ni se pisa ni se borra.
+const MARCA: &str = "X-Nuedu-Integracion";
+const IDS: [&str; 4] = ["menu", "dolphin", "nautilus", "nemo"];
+
+/// Argumento de `Exec=` según la especificación de ficheros `.desktop`.
+fn exec_quote(s: &str) -> String {
+    let mut q = String::new();
+    for c in s.chars() {
+        match c {
+            '"' | '`' | '$' | '\\' => q.extend(['\\', c]),
+            '%' => q.push_str("%%"),
+            _ => q.push(c),
+        }
+    }
+    // La barra se escapa otra vez como valor de cadena.
+    format!("\"{q}\"").replace('\\', "\\\\")
+}
+
+fn sh_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', r"'\''"))
+}
+
+/// Ruta relativa a la carpeta de datos, contenido y si debe ser ejecutable.
+fn fichero(id: &str, exe: &str) -> Option<(&'static str, String, bool)> {
+    let e = exec_quote(exe);
+    Some(match id {
+        // Mismo nombre que el lanzador de deb/rpm: lo sustituye en vez de duplicarlo.
+        "menu" => (
+            "applications/Nuedu.desktop",
+            format!(
+                "[Desktop Entry]\nType=Application\nName=Nuedu\nExec={e} %U\nIcon=nuedu\nTerminal=false\n\
+                 Categories=Office;Education;\nMimeType=text/markdown;x-scheme-handler/nuedu;\n\
+                 Actions=seleccion;ocr;\n{MARCA}=true\n\n\
+                 [Desktop Action seleccion]\nName=Save selection\nName[es]=Guardar selección\nExec={e} --guardar-seleccion\n\n\
+                 [Desktop Action ocr]\nName=Capture text\nName[es]=Capturar texto\nExec={e} --ocr\n"
+            ),
+            false,
+        ),
+        "dolphin" => (
+            "kio/servicemenus/nuedu.desktop",
+            format!(
+                "[Desktop Entry]\nType=Service\nMimeType=all/allfiles;\nActions=guardar;\n{MARCA}=true\n\n\
+                 [Desktop Action guardar]\nName=Save to Nuedu\nName[es]=Guardar en Nuedu\nIcon=nuedu\nExec={e} --guardar %F\n"
+            ),
+            true,
+        ),
+        "nautilus" => (
+            "nautilus/scripts/Guardar en Nuedu",
+            format!("#!/bin/sh\n# {MARCA}\nexec {} --guardar \"$@\"\n", sh_quote(exe)),
+            true,
+        ),
+        "nemo" => (
+            "nemo/actions/nuedu.nemo_action",
+            format!(
+                "[Nemo Action]\n# {MARCA}\nName=Save to Nuedu\nName[es]=Guardar en Nuedu\n\
+                 Exec={} --guardar %F\nQuote=double\nSelection=notnone\nExtensions=any;\n",
+                sh_quote(exe)
+            ),
+            false,
+        ),
+        _ => return None,
+    })
+}
+
+fn propio(path: &Path) -> bool {
+    fs::read_to_string(path).is_ok_and(|s| s.contains(MARCA))
+}
+
+fn escribir(base: &Path, exe: &str, id: &str, activa: bool) -> Result<(), String> {
+    if exe.contains(['\n', '\r']) {
+        return Err("Ruta no válida".into());
+    }
+    let (rel, contenido, ejecutable) = fichero(id, exe).ok_or("Integración desconocida")?;
+    let path = base.join(rel);
+    if fs::symlink_metadata(&path).is_ok() && !propio(&path) {
+        return Err("Ya existe un archivo que Nuedu no creó".into());
+    }
+    let err = |e: std::io::Error| e.to_string();
+    if !activa {
+        return if path.exists() { fs::remove_file(path).map_err(err) } else { Ok(()) };
+    }
+    fs::create_dir_all(path.parent().ok_or("Ruta no válida")?).map_err(err)?;
+    fs::write(&path, contenido).map_err(err)?;
+    let modo = if ejecutable { 0o755 } else { 0o644 };
+    fs::set_permissions(path, fs::Permissions::from_mode(modo)).map_err(err)
+}
+
+fn instalada(base: &Path, id: &str) -> bool {
+    fichero(id, "").is_some_and(|(rel, ..)| propio(&base.join(rel)))
+}
+
+fn base() -> Result<PathBuf, String> {
+    env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
+        .ok_or_else(|| "No se encuentra la carpeta del usuario".into())
+}
+
+/// En una AppImage el ejecutable vive en un montaje temporal: vale `$APPIMAGE`.
+fn exe() -> Result<String, String> {
+    match env::var("APPIMAGE") {
+        Ok(a) => Ok(a),
+        Err(_) => env::current_exe().map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string()),
+    }
+}
+
+fn en_path(programa: &str) -> bool {
+    env::var_os("PATH").is_some_and(|p| env::split_paths(&p).any(|d| d.join(programa).is_file()))
+}
+
+pub(crate) fn estado(_app: &AppHandle) -> Result<Vec<Integracion>, String> {
+    let base = base()?;
+    Ok(IDS
+        .map(|id| {
+            let instalada = instalada(&base, id);
+            Integracion { id: id.into(), disponible: instalada || id == "menu" || en_path(id), instalada }
+        })
+        .into())
+}
+
+pub(crate) fn poner(_app: &AppHandle, id: &str, activa: bool) -> Result<(), String> {
+    let base = base()?;
+    escribir(&base, &exe()?, id, activa)?;
+    if id == "menu" {
+        // Para que el escritorio vea los tipos ya; si no está, lo hará al iniciar sesión.
+        let _ = Command::new("update-desktop-database").arg(base.join("applications")).status();
+    }
+    Ok(())
+}
+
+/// Una AppImage movida o actualizada cambia de ruta: se reescribe lo instalado.
+pub(crate) fn iniciar(_app: &AppHandle) {
+    let (Ok(exe), Ok(base)) = (env::var("APPIMAGE"), base()) else { return };
+    for id in IDS {
+        if instalada(&base, id) {
+            let _ = escribir(&base, &exe, id, true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instala_y_quita_sin_tocar_lo_ajeno() {
+        let base = env::temp_dir().join(format!("nuedu-integracion-{}", std::process::id()));
+        let exe = "/opt/mis apps/50% $x/nuedu";
+        for id in IDS {
+            escribir(&base, exe, id, true).unwrap();
+            assert!(instalada(&base, id), "{id}");
+        }
+        let menu = fs::read_to_string(base.join("applications/Nuedu.desktop")).unwrap();
+        assert!(menu.contains(r#"Exec="/opt/mis apps/50%% \\$x/nuedu" %U"#), "{menu}");
+        let script = base.join("nautilus/scripts/Guardar en Nuedu");
+        assert!(fs::metadata(&script).unwrap().permissions().mode() & 0o100 != 0);
+        assert_eq!(sh_quote("a'b"), r"'a'\''b'");
+
+        for id in IDS {
+            escribir(&base, exe, id, false).unwrap();
+            assert!(!instalada(&base, id), "{id}");
+        }
+        fs::write(&script, "mío").unwrap();
+        assert!(escribir(&base, exe, "nautilus", true).is_err());
+        assert!(escribir(&base, exe, "nautilus", false).is_err());
+        assert_eq!(fs::read_to_string(&script).unwrap(), "mío");
+        assert!(escribir(&base, "a\nExec=x", "menu", true).is_err());
+        fs::remove_dir_all(base).unwrap();
+    }
+}

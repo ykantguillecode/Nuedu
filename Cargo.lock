@@ -2606,7 +2606,6 @@ name = "nuedu-ocr"
 version = "1.0.0-alpha.4"
 dependencies = [
  "objc2",
- "objc2-app-kit",
  "objc2-foundation",
  "objc2-vision",
  "serde",
