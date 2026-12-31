@@ -1,0 +1,17 @@
+export default {
+  "Exportar esquema como SVG…": "Export outline as SVG…",
+  "Exportar como SVG…": "Export as SVG…",
+  "Insertar en la nota": "Insert into note",
+  "Nivel de detalle": "Detail level",
+  "Títulos": "Headings",
+  "Puntos clave": "Key points",
+  "Completo": "Full",
+  "Profundidad máxima": "Maximum depth",
+  "Todos los niveles": "All levels",
+  "1 nivel": "1 level",
+  "{n} niveles": "{n} levels",
+  "Buscar en el esquema": "Search the outline",
+  "Sin resultados": "No results",
+  "{i} de {n}": "{i} of {n}",
+  "Doble clic o Intro para ir a la línea · flechas para moverte · Espacio pliega · Ctrl+F busca": "Double-click or Enter to go to the line · arrows to move · Space folds · Ctrl+F searches",
+} as Record<string, string>;

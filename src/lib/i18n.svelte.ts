@@ -1,5 +1,14 @@
 // Idioma de la aplicación (no de la bóveda). La clave es el texto en español;
 // así también se traducen los errores que llegan de Rust.
+import estudio from "./i18n/estudio";
+import esquema from "./i18n/esquema";
+import articulos from "./i18n/articulos";
+import archivos from "./i18n/archivos";
+import escritorio from "./i18n/escritorio";
+import ocr from "./i18n/ocr";
+import plugins from "./i18n/plugins";
+import buscadores from "./i18n/buscadores";
+
 export type Lang = "es" | "en";
 
 function initial(): Lang {
@@ -41,7 +50,7 @@ export function tError(error: unknown): string {
   return t(s);
 }
 
-export const en: Record<string, string> = {
+const base: Record<string, string> = {
   // Periodos
   "Parcial": "Midterm",
   "Parciales": "Midterms",
@@ -244,7 +253,7 @@ export const en: Record<string, string> = {
   "Nueva asignatura": "New subject",
   "Abrir carpeta": "Open folder",
   "Ctrl+O abrir · Ctrl+\\ barra lateral · Ctrl+S guardar · Ctrl+W cerrar pestaña": "Ctrl+O open · Ctrl+\\ sidebar · Ctrl+S save · Ctrl+W close tab",
-  "Suelta aquí para importar PDF, Markdown o imágenes": "Drop here to import PDF, Markdown or images",
+  "Suelta aquí para añadir archivos": "Drop here to add files",
   "Sin carpeta": "No folder",
   "{n} palabras": "{n} words",
   "Pestañas anteriores": "Previous tabs",
@@ -416,6 +425,14 @@ export const en: Record<string, string> = {
   "pánico en pdfium": "pdfium crashed",
   "El PDF no contiene texto (¿es un escaneo?)": "The PDF has no text (is it a scan?)",
   "No hay vault abierto": "No vault is open",
+  "Las asignaturas cambiaron fuera de Nuedu; revisa y repite el cambio": "Subjects changed outside Nuedu; review them and redo the change",
+  "No se pueden vigilar los cambios externos: {error}": "Cannot watch for external changes: {error}",
+  "No se puede leer favorites.json: los favoritos no se guardan": "Cannot read favorites.json: favorites are not being saved",
   "Se esperaban bytes": "Expected bytes",
   "El archivo no es un PDF": "The file is not a PDF",
+  "No implementado": "Not implemented yet",
 };
+
+/** La base y un módulo por función; `i18n.test.mjs` comprueba que no se contradigan. */
+export const modules = [base, estudio, esquema, articulos, archivos, escritorio, ocr, plugins, buscadores];
+export const en: Record<string, string> = Object.assign({}, ...modules);

@@ -1,12 +1,15 @@
 // Métodos de `ws`: pestañas y guardado.
-import { api, NOT_FOUND, type Subject } from "../api";
+import { api, type Subject } from "../api";
 import { external } from "../external";
+import { isNote } from "../fileKinds";
 import { t, tError } from "../i18n.svelte";
-import { lastSeg, stem, HOME, titleMatches, noteTab } from "./util";
+import { lastSeg, stem, HOME, titleMatches, noteTab, eolOf, toDisk } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
 
 export const tabs = {
   async open(this: Workspace, path: string) {
+    // Lo que no es una nota va al visor: nunca se lee como texto.
+    if (!isNote(path)) return this.openView("file", path, lastSeg(path));
     await this.run(async () => {
       let tab = this.tabByPath(path);
       if (!tab) {
@@ -37,6 +40,17 @@ export const tabs = {
     if (this.compact) this.showSide = false;
   },
 
+  /** Pestaña sin texto editable (archivo, repaso, examen o plugin); una por ruta. */
+  openView(this: Workspace, kind: "file" | "repaso" | "examen" | "plugin", path: string, name: string) {
+    let tab = this.tabByPath(path);
+    if (!tab) {
+      this.tabs.push({ id: this.nextId++, path, name, content: "", saved: "", dirty: false, sync: false, kind });
+      tab = this.tabByPath(path)!;
+    }
+    this.activeId = tab.id;
+    if (this.compact) this.showSide = false;
+  },
+
   setContent(this: Workspace, id: number, text: string) {
     const tab = this.byId(id);
     if (!tab || tab.kind !== "note") return;
@@ -46,7 +60,15 @@ export const tabs = {
     clearTimeout(this.saveTimers.get(id));
     this.saveTimers.set(id, setTimeout(() => this.saveNow(id), 600));
     clearTimeout(this.titleTimers.get(id));
-    this.titleTimers.set(id, setTimeout(() => this.syncTitle(id), 1500));
+    this.titleTimers.set(id, setTimeout(() => this.flushTitle(id), 1500));
+  },
+
+  /** Ejecuta ya el renombrado por título pendiente, si lo hay. */
+  async flushTitle(this: Workspace, id: number) {
+    if (!this.titleTimers.has(id)) return;
+    clearTimeout(this.titleTimers.get(id));
+    this.titleTimers.delete(id);
+    await this.syncTitle(id);
   },
 
   /** Guardados encadenados por pestaña; false si no se pudo escribir. */
@@ -73,18 +95,16 @@ export const tabs = {
     if (!tab || tab.kind !== "note" || !tab.dirty) return true;
     const snapshot = tab.content;
     try {
-      // Borrada fuera de la app: no hay conflicto, write la recrea.
-      const disk = await api.read(tab.path).catch((e) => {
-        if (String(e).includes(NOT_FOUND)) return tab.saved;
-        throw e;
-      });
+      const text = toDisk(tab, snapshot);
       let conflict = "";
-      if (disk !== tab.saved && disk !== snapshot) {
-        conflict = await this.writeConflict(tab.path, disk);
-        tab.saved = disk;
+      // Comparar y escribir ocurre en Rust; si el disco cambió, se copia y se reintenta.
+      let res = await api.saveNote(tab.path, tab.saved, text);
+      while (res.estado === "conflicto") {
+        conflict = await this.writeConflict(tab.path, res.disco);
+        tab.saved = res.disco;
+        res = await api.saveNote(tab.path, tab.saved, text);
       }
-      await api.write(tab.path, snapshot);
-      tab.saved = snapshot;
+      tab.saved = text;
       if (tab.content === snapshot) tab.dirty = false;
       this.status = conflict
         ? t("«{nombre}» cambió fuera de Nuedu: la otra versión está en «{copia}»", { nombre: tab.name, copia: conflict })
@@ -93,6 +113,8 @@ export const tabs = {
       return true;
     } catch (e) {
       this.status = t("No se pudo guardar «{nombre}»: {error}", { nombre: tab.name, error: tError(e) });
+      // Reintento, salvo que ya haya otro guardado programado (o se cerrase la pestaña).
+      if (this.byId(id) && !this.saveTimers.has(id)) this.saveTimers.set(id, setTimeout(() => this.saveNow(id), 5000));
       return false;
     }
   },
@@ -114,6 +136,7 @@ export const tabs = {
   },
 
   async close(this: Workspace, id: number) {
+    await this.flushTitle(id);
     if (!(await this.saveAll(id))) {
       const tab = this.byId(id);
       if (!tab || !(await this.confirm(t("No se pudo guardar «{nombre}». ¿Cerrar y perder los cambios?", { nombre: tab.name }), t("Descartar cambios")))) return;
@@ -125,6 +148,8 @@ export const tabs = {
   drop(this: Workspace, id: number) {
     clearTimeout(this.saveTimers.get(id));
     clearTimeout(this.titleTimers.get(id));
+    this.saveTimers.delete(id);
+    this.titleTimers.delete(id);
     this.saveChains.delete(id);
     const i = this.tabs.findIndex((t) => t.id === id);
     if (i < 0) return;
@@ -152,6 +177,7 @@ export const tabs = {
   reloadFromDisk(this: Workspace, tab: Tab, text: string) {
     tab.content = text;
     tab.saved = text;
+    tab.eol = eolOf(text);
     tab.dirty = false;
     tab.sync = titleMatches(text, tab.path);
     if (tab.id === this.activeId && this.view) {

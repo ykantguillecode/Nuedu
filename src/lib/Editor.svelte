@@ -23,6 +23,8 @@
   import { editorMenu } from "./menu";
   import { ws } from "./workspace.svelte";
   import { searchExt } from "./search";
+  import { isNote } from "./fileKinds";
+  import { abrirEnlace } from "./features/archivos";
 
 
   let { id, doc }: { id: number; doc: string } = $props();
@@ -61,8 +63,9 @@
           void ws.run(() => openUrl(url));
           return;
         }
-        const file = resolveImagePath(url.split("#")[0], path());
-        if (file?.toLowerCase().endsWith(".md")) void ws.open(file);
+        const [src, hash] = url.split("#");
+        const file = src ? resolveImagePath(src, path()) : null;
+        if (file && (isNote(file) || ws.nodesByPath.has(file))) void abrirEnlace(file, hash);
       },
     });
   }

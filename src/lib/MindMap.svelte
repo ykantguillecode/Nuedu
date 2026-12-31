@@ -2,20 +2,17 @@
   import { tick, untrack } from "svelte";
   import { EditorView } from "@codemirror/view";
   import { ws } from "./workspace.svelte";
-  import { splitFm } from "./frontmatter";
   import Icon from "./Icon.svelte";
+  import Select from "./Select.svelte";
   import { t } from "./i18n.svelte";
-
-  type MNode = { key: string; text: string; level: number; pos: number; children: MNode[]; branch: number };
-  type Laid = {
-    n: MNode; depth: number; x: number; y: number; w: number; h: number;
-    parent: Laid | null; kids: Laid[]; collapsed: boolean; sub: number;
-  };
+  import {
+    descendants, edge, findNodes, foldTo, layout, loadPrefs, medir, parseOutline, plegado, savePrefs,
+    type Detalle, type Laid, type Laidout,
+  } from "./outline";
+  import { exportarSvg, insertarEsquema } from "./features/esquema";
 
   const PALETTE = [1, 2, 3, 4, 5, 6].map((i) => `var(--map-${i})`);
   const ROOT_COLOR = "var(--accent)";
-  const NODE_H = 34, ROOT_H = 46, GAP_X = 64, GAP_Y = 12, MAX_W = 260, MAX_ROOT_W = 340;
-  const HEADING = /^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$/;
 
   const tab = $derived(ws.active?.kind === "note" ? ws.active : null);
 
@@ -27,127 +24,25 @@
   let panning = $state(false);
   let selected = $state<string | null>(null);
   let collapsed = $state<Set<string>>(new Set());
+  let prefs = $state(loadPrefs());
+  let query = $state("");
+  let hit = $state(0);
   let fontTick = $state(0);
+  let map = $state<HTMLElement>();
+  let search = $state<HTMLInputElement>();
   let last = { x: 0, y: 0 };
   let fitted: number | null = null;
-  let ctx: CanvasRenderingContext2D | null = null;
 
-  // ---------- Interpretar el Markdown ----------
-  const clean = (s: string) =>
-    s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|__|~~|`|\*/g, "").trim();
-
-  function parse(md: string, fallback: string): MNode {
-    const start = splitFm(md).bodyStart;
-    const items: { level: number; text: string; pos: number }[] = [];
-    let off = start;
-    let fence = false;
-    for (const line of md.slice(start).split("\n")) {
-      if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-      else if (!fence) {
-        const m = HEADING.exec(line);
-        if (m) items.push({ level: m[1].length, text: clean(m[2]), pos: off });
-      }
-      off += line.length + 1;
-    }
-    let rootText = fallback;
-    let rootPos = start;
-    let from = 0;
-    if (items.length && items[0].level === 1) {
-      rootText = items[0].text || fallback;
-      rootPos = items[0].pos;
-      from = 1;
-    }
-    const root: MNode = { key: "root", text: rootText, level: 0, pos: rootPos, children: [], branch: 0 };
-    const stack: MNode[] = [root];
-    for (const it of items.slice(from)) {
-      while (stack.length > 1 && stack[stack.length - 1].level >= it.level) stack.pop();
-      const parent = stack[stack.length - 1];
-      const node: MNode = {
-        key: `${parent.key}/${parent.children.length}:${it.text}`,
-        text: it.text || t("(sin título)"),
-        level: it.level,
-        pos: it.pos,
-        children: [],
-        branch: parent === root ? root.children.length : parent.branch,
-      };
-      parent.children.push(node);
-      stack.push(node);
-    }
-    return root;
-  }
-
-  // ---------- Medir y colocar ----------
-  function textW(s: string, root: boolean): number {
-    ctx ??= document.createElement("canvas").getContext("2d");
-    if (!ctx) return s.length * 7.5;
-    ctx.font = root
-      ? "600 15px 'Inter Variable', system-ui, sans-serif"
-      : "13px 'Inter Variable', system-ui, sans-serif";
-    return ctx.measureText(s).width;
-  }
-  const widthOf = (s: string, root: boolean) =>
-    root
-      ? Math.min(MAX_ROOT_W, Math.max(120, Math.ceil(textW(s, true)) + 36))
-      : Math.min(MAX_W, Math.max(72, Math.ceil(textW(s, false)) + 28));
-
-  function layout(root: MNode, hidden: Set<string>) {
-    const all: Laid[] = [];
-    const colW: number[] = [];
-    const build = (n: MNode, depth: number, parent: Laid | null): Laid => {
-      const isRoot = depth === 0;
-      const l: Laid = {
-        n, depth, x: 0, y: 0, w: widthOf(n.text, isRoot), h: isRoot ? ROOT_H : NODE_H,
-        parent, kids: [], collapsed: hidden.has(n.key), sub: 0,
-      };
-      colW[depth] = Math.max(colW[depth] ?? 0, l.w);
-      all.push(l);
-      if (!l.collapsed) l.kids = n.children.map((c) => build(c, depth + 1, l));
-      return l;
-    };
-    const top = build(root, 0, null);
-    const xs: number[] = [0];
-    for (let d = 1; d < colW.length; d++) xs[d] = xs[d - 1] + colW[d - 1] + GAP_X;
-
-    const size = (l: Laid): number => {
-      const s = l.kids.reduce((a, c) => a + size(c), 0);
-      l.sub = Math.max(s, l.h + GAP_Y);
-      return l.sub;
-    };
-    const place = (l: Laid, y0: number) => {
-      l.x = xs[l.depth];
-      if (!l.kids.length) { l.y = y0 + (l.sub - l.h) / 2; return; }
-      const s = l.kids.reduce((a, c) => a + c.sub, 0);
-      let t = y0 + (l.sub - s) / 2;
-      for (const c of l.kids) { place(c, t); t += c.sub; }
-      const a = l.kids[0], z = l.kids[l.kids.length - 1];
-      l.y = (a.y + a.h / 2 + z.y + z.h / 2) / 2 - l.h / 2;
-    };
-    size(top);
-    place(top, 0);
-
-    const minY = Math.min(...all.map((l) => l.y));
-    const maxY = Math.max(...all.map((l) => l.y + l.h));
-    const maxX = Math.max(...all.map((l) => l.x + l.w + (l.n.children.length ? 24 : 0)));
-    return { items: all, minX: 0, maxX, minY, maxY };
-  }
-
-  const model = $derived(tab ? parse(tab.content, tab.name) : null);
-  const laid = $derived.by(() => {
+  const model = $derived(tab ? parseOutline(tab.content, tab.name, prefs.detalle) : null);
+  const laid = $derived.by<Laidout>(() => {
     fontTick;
-    if (!model) return { items: [] as Laid[], minX: 0, maxX: 0, minY: 0, maxY: 0 };
-    return layout(model, collapsed);
+    if (!model) return { items: [], minX: 0, maxX: 0, minY: 0, maxY: 0 };
+    return layout(model, collapsed, medir);
   });
+  const matches = $derived(model ? findNodes(model, query) : []);
+  const found = $derived(new Set(matches.map((m) => m.key)));
 
-  const descendants = (n: MNode): number => n.children.reduce((a, c) => a + 1 + descendants(c), 0);
   const color = (l: Laid) => (l.depth === 0 ? ROOT_COLOR : PALETTE[l.n.branch % PALETTE.length]);
-
-  function edge(l: Laid) {
-    const p = l.parent!;
-    const x1 = p.x + p.w + 20, y1 = p.y + p.h / 2;
-    const x2 = l.x, y2 = l.y + l.h / 2;
-    const dx = (x2 - x1) * 0.5;
-    return `M${x1} ${y1} C${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
-  }
 
   // ---------- Cámara ----------
   function fit() {
@@ -179,7 +74,7 @@
   }
 
   function down(e: PointerEvent) {
-    if (e.button !== 0 || (e.target as HTMLElement).closest(".node,.tog,.ctrls")) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest(".node,.tog,.ctrl,.sel-pop")) return;
     panning = true;
     last = { x: e.clientX, y: e.clientY };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -194,27 +89,100 @@
   const up = () => (panning = false);
 
   // ---------- Acciones ----------
+  function fold(next: Set<string>) {
+    collapsed = next;
+    if (tab) plegado.set(tab.path, next);
+  }
+
   function toggle(key: string) {
     const s = new Set(collapsed);
     if (s.has(key)) s.delete(key);
     else s.add(key);
-    collapsed = s;
+    fold(s);
   }
 
-  function collapseAll() {
+  function refold(niveles: number) {
     if (!model) return;
-    const s = new Set<string>();
-    const walk = (n: MNode, depth: number) => {
-      if (n.children.length && depth >= 1) s.add(n.key);
-      n.children.forEach((c) => walk(c, depth + 1));
-    };
-    walk(model, 0);
-    collapsed = s;
+    fold(foldTo(model, niveles));
     tick().then(fit);
   }
-  function expandAll() {
-    collapsed = new Set();
-    tick().then(fit);
+
+  function setDetalle(detalle: Detalle) {
+    prefs = { ...prefs, detalle };
+    savePrefs(prefs);
+    refold(prefs.niveles);
+  }
+
+  function setNiveles(v: string) {
+    prefs = { ...prefs, niveles: Number(v) };
+    savePrefs(prefs);
+    refold(prefs.niveles);
+  }
+
+  const nodeEl = (key: string) => map?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
+  const itemOf = (key: string | null) => laid.items.find((l) => l.n.key === key);
+
+  function center(l: Laid) {
+    tx = cw / 2 - (l.x + l.w / 2) * k;
+    ty = ch / 2 - (l.y + l.h / 2) * k;
+  }
+
+  /** Selecciona, enfoca y, si queda fuera de la vista, centra. */
+  async function pick(l: Laid) {
+    selected = l.n.key;
+    const x = tx + l.x * k, y = ty + l.y * k;
+    if (x < 0 || y < 0 || x + l.w * k > cw || y + l.h * k > ch) center(l);
+    await tick();
+    nodeEl(l.n.key)?.focus({ preventScroll: true });
+  }
+
+  /** Despliega hasta la coincidencia `i` y la centra. */
+  async function show(i: number) {
+    if (!matches.length) return;
+    hit = (i + matches.length) % matches.length;
+    const m = matches[hit];
+    if (m.up.some((key) => collapsed.has(key))) fold(new Set([...collapsed].filter((key) => !m.up.includes(key))));
+    selected = m.key;
+    await tick();
+    const l = itemOf(m.key);
+    if (l) center(l);
+  }
+
+  function searchKey(e: KeyboardEvent) {
+    if (e.key === "Enter") { e.preventDefault(); show(hit + (e.shiftKey ? -1 : 1)); }
+    else if (e.key === "Escape" && query) {
+      e.preventDefault();
+      e.stopPropagation();
+      query = "";
+    }
+  }
+
+  function mapKey(e: KeyboardEvent) {
+    const el = e.target as HTMLElement;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") { e.preventDefault(); search?.select(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Los botones y el buscador conservan sus teclas.
+    if (el !== map && !el.classList.contains("node")) return;
+    const cur = itemOf(selected);
+    if (e.key === "/") search?.select();
+    else if (e.key === "+") zoomAt(1.25, cw / 2, ch / 2);
+    else if (e.key === "-") zoomAt(0.8, cw / 2, ch / 2);
+    else if (e.key === "0") fit();
+    else if (e.key === "Enter") { if (cur) jump(cur); }
+    else if (e.key === " ") { if (cur?.n.children.length) toggle(cur.n.key); }
+    else if (e.key.startsWith("Arrow")) {
+      if (!cur) { if (laid.items[0]) pick(laid.items[0]); }
+      else if (e.key === "ArrowLeft") { if (cur.parent) pick(cur.parent); }
+      else if (e.key === "ArrowRight") {
+        if (cur.collapsed && cur.n.children.length) toggle(cur.n.key);
+        else if (cur.kids.length) pick(cur.kids[0]);
+      } else {
+        const column = laid.items.filter((l) => l.depth === cur.depth).sort((a, b) => a.y - b.y);
+        const next = column[column.indexOf(cur) + (e.key === "ArrowUp" ? -1 : 1)];
+        if (next) pick(next);
+      }
+    } else return;
+    e.preventDefault();
   }
 
   async function jump(l: Laid) {
@@ -239,19 +207,27 @@
     if (cw > 0 && ch > 0 && fitted !== id) {
       fitted = id;
       untrack(() => {
-        collapsed = new Set();
+        collapsed = (tab && plegado.get(tab.path)) || (model ? foldTo(model, prefs.niveles) : new Set());
         selected = null;
+        query = "";
+        // El foco estaba en el editor, debajo: las teclas deben llegar al esquema.
+        map?.focus({ preventScroll: true });
         tick().then(fit);
       });
     }
   });
 </script>
 
-<svelte:window onkeydown={(e) => { if (e.key === "Escape") ws.showMap = false; }} />
+<svelte:window onkeydown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) ws.showMap = false; }} />
 
 {#if tab && model}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     class="map"
+    bind:this={map}
+    tabindex="0"
+    onkeydown={mapKey}
+    onscroll={(e) => { e.currentTarget.scrollLeft = 0; e.currentTarget.scrollTop = 0; }}
     class:panning
     role="application"
     aria-label={t("Esquema de la nota")}
@@ -275,23 +251,32 @@
       </svg>
 
       {#each laid.items as l (l.n.key)}
+        <!-- svelte-ignore a11y_click_events_have_key_events (las teclas las atiende mapKey) -->
         <div
           class="node"
           class:root={l.depth === 0}
+          class:detail={l.n.detail}
           class:sel={selected === l.n.key}
+          class:found={found.has(l.n.key)}
+          class:dim={found.size > 0 && !found.has(l.n.key)}
           role="button"
           tabindex="0"
+          data-key={l.n.key}
           title={l.n.text}
           style:left="{l.x}px"
           style:top="{l.y}px"
           style:width="{l.w}px"
           style:height="{l.h}px"
           style:--c={color(l)}
+          onfocus={() => (selected = l.n.key)}
           onclick={() => (selected = l.n.key)}
           ondblclick={() => jump(l)}
-          onkeydown={(e) => { if (e.key === "Enter") jump(l); }}
         >
-          <span>{l.n.text}</span>
+          {#if l.n.wrap}
+            <div class="lines">{#each l.lines as line, i (i)}<span>{line}</span>{/each}</div>
+          {:else}
+            <span>{l.n.text}</span>
+          {/if}
         </div>
         {#if l.n.children.length}
           <button
@@ -309,22 +294,58 @@
       {/each}
     </div>
 
-    <div class="chip">{t("Esquema · {nombre}", { nombre: tab.name })}</div>
+    <div class="top ctrl">
+      <div class="chip">{t("Esquema · {nombre}", { nombre: tab.name })}</div>
+      <div class="bar">
+        <input
+          bind:this={search}
+          bind:value={query}
+          type="search"
+          placeholder={t("Buscar en el esquema")}
+          aria-label={t("Buscar en el esquema")}
+          oninput={() => { hit = 0; tick().then(() => show(0)); }}
+          onkeydown={searchKey}
+        />
+        {#if query.trim()}
+          <span class="count" aria-live="polite">{matches.length ? t("{i} de {n}", { i: hit + 1, n: matches.length }) : t("Sin resultados")}</span>
+        {/if}
+      </div>
+      <div class="bar" role="group" aria-label={t("Nivel de detalle")}>
+        {#each [t("Títulos"), t("Puntos clave"), t("Completo")] as label, i (i)}
+          <button class="seg" aria-pressed={prefs.detalle === i + 1} onclick={() => setDetalle((i + 1) as Detalle)}>{label}</button>
+        {/each}
+      </div>
+      <div class="bar depth" title={t("Profundidad máxima")}>
+        <Select
+          value={String(prefs.niveles)}
+          label={t("Profundidad máxima")}
+          onchange={setNiveles}
+          options={[
+            { value: "0", label: t("Todos los niveles") },
+            { value: "1", label: t("1 nivel") },
+            ...[2, 3, 4, 5, 6].map((n) => ({ value: String(n), label: t("{n} niveles", { n }) })),
+          ]}
+        />
+      </div>
+    </div>
 
-    <div class="ctrls">
+    <div class="ctrls ctrl">
       <button title={t("Acercar")} aria-label={t("Acercar")} onclick={() => zoomAt(1.25, cw / 2, ch / 2)}><Icon name="plus" size={16} /></button>
       <button title={t("Alejar")} aria-label={t("Alejar")} onclick={() => zoomAt(0.8, cw / 2, ch / 2)}><Icon name="minus" size={16} /></button>
       <button title={t("Ajustar a la vista")} aria-label={t("Ajustar a la vista")} onclick={fit}><Icon name="fit" size={16} /></button>
       <span class="sep"></span>
-      <button title={t("Expandir todo")} aria-label={t("Expandir todo")} onclick={expandAll}><Icon name="expand" size={16} /></button>
-      <button title={t("Contraer ramas")} aria-label={t("Contraer ramas")} onclick={collapseAll}><Icon name="collapse" size={16} /></button>
+      <button title={t("Expandir todo")} aria-label={t("Expandir todo")} onclick={() => refold(0)}><Icon name="expand" size={16} /></button>
+      <button title={t("Contraer ramas")} aria-label={t("Contraer ramas")} onclick={() => refold(1)}><Icon name="collapse" size={16} /></button>
+      <span class="sep"></span>
+      <button title={t("Exportar como SVG…")} aria-label={t("Exportar como SVG…")} onclick={() => exportarSvg(tab.path)}><Icon name="download" size={16} /></button>
+      <button title={t("Insertar en la nota")} aria-label={t("Insertar en la nota")} onclick={() => insertarEsquema(tab.path)}><Icon name="image" size={16} /></button>
       <span class="sep"></span>
       <button title={t("Cerrar (Esc)")} aria-label={t("Cerrar esquema")} onclick={() => (ws.showMap = false)}><Icon name="x" size={16} /></button>
     </div>
 
     <div class="hint">
       {#if model.children.length}
-        {t("Doble clic en un nodo para ir a ese apartado · arrastra para mover · rueda para hacer zoom")}
+        {t("Doble clic o Intro para ir a la línea · flechas para moverte · Espacio pliega · Ctrl+F busca")}
       {:else}
         {t("Esta nota no tiene apartados todavía: añade títulos con ## o ### para ver el esquema.")}
       {/if}
@@ -364,6 +385,12 @@
     outline: none;
   }
   .node span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lines { display: flex; flex-direction: column; min-width: 0; line-height: 17px; }
+  .node.detail { border-width: 1px; background: var(--pane); }
+  .node.found { box-shadow: 0 0 0 3px var(--match-border); }
+  .node.dim { opacity: .45; }
+  .node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .map:focus { outline: none; }
   .node:hover { background: var(--raised-hover); }
   .node.sel { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 40%, transparent); }
   .node.root {
@@ -393,17 +420,43 @@
   }
   .tog:hover { background: var(--c); color: var(--pane); }
 
-  .chip {
+  .top {
     position: absolute;
     top: 12px;
     left: 12px;
+    right: 64px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .top > * { pointer-events: auto; }
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    background: var(--raised);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .bar input { width: 170px; height: 24px; padding: 0 8px; background: var(--field); border: 1px solid transparent; border-radius: 6px; color: var(--text); font: inherit; font-size: 12px; }
+  .bar input:focus-visible { outline: none; border-color: var(--accent); }
+  .count { padding: 0 6px; font-size: 11px; color: var(--muted); }
+  .seg { height: 24px; padding: 0 8px; background: none; border: 0; border-radius: 6px; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+  .seg:hover { background: var(--raised-hover); color: var(--strong); }
+  .seg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+  .depth { width: 160px; }
+  .depth :global(.sel-btn) { height: 24px; font-size: 12px; }
+  .chip {
     padding: 5px 12px;
     background: var(--raised);
     border: 1px solid var(--border);
     border-radius: 8px;
     font-size: 12px;
     color: var(--text);
-    max-width: 50%;
+    max-width: 260px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

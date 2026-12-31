@@ -15,7 +15,7 @@ export type Subject = {
   color: string; profesor: string; creditos: string; cuatrimestre: string;
   descripcion: string; parciales: Parcial[];
 };
-export type Feature = "asignaturas" | "favoritos" | "etiquetas" | "esquema" | "importarPdf";
+export type Feature = "asignaturas" | "favoritos" | "etiquetas" | "esquema" | "importarPdf" | "repaso";
 export type VaultConfig = {
   version: 1; estudios: "universidad" | "instituto" | "libre";
   fuente: "display" | "serif"; tamano: number; ancho: number;
@@ -27,8 +27,7 @@ export type ImportResult = { file: string; note: string | null; error: string | 
 export type SearchResult = { path: string; name: string; is_dir: boolean; excerpt: string; tags: string[] };
 
 
-/** Igual que `NOT_FOUND` en vault.rs. */
-export const NOT_FOUND = "El archivo no existe";
+export type Guardado = { estado: "ok" } | { estado: "conflicto"; disco: string };
 
 export const api = {
   pickFolder: async () => {
@@ -37,7 +36,7 @@ export const api = {
   },
   setVault: (path: string) => invoke<string>("set_vault", { path }),
   subjectsGet: () => invoke<Subject[]>("subjects_get"),
-  subjectsSet: (subjects: Subject[]) => invoke<void>("subjects_set", { subjects }),
+  subjectsSet: (subjects: Subject[], base: Subject[]) => invoke<Subject[]>("subjects_set", { subjects, base }),
   configGet: () => invoke<VaultConfig | null>("config_get"),
   configSet: (config: VaultConfig) => invoke<void>("config_set", { config }),
   saveAttachment: (notePath: string, name: string, bytes: Uint8Array) =>
@@ -54,8 +53,12 @@ export const api = {
   searchVault: (query: string) => invoke<SearchResult[]>("search_vault", { query }),
   read: (path: string) => invoke<string>("read_note", { path }),
   write: (path: string, content: string) => invoke<void>("write_note", { path, content }),
+  saveNote: (path: string, expected: string, content: string) =>
+    invoke<Guardado>("save_note", { path, expected, content }),
   createDir: (parent: string, name: string) => invoke<string>("create_dir", { parent, name }),
   createNote: (dir: string, name: string) => invoke<string>("create_note", { dir, name }),
+  /** `body` es la nota completa; el título ya saneado. */
+  noteAdd: (dir: string, title: string, body: string) => invoke<string>("note_add", { dir, title, body }),
   importPdfs: async (
     dir: string,
     onProgress?: (done: number, total: number, file: string | null) => void

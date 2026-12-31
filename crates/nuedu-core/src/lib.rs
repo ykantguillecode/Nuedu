@@ -1,7 +1,10 @@
 //! Lógica de la bóveda, sin dependencia de Tauri.
+pub mod cards;
 pub mod config;
+pub mod exam;
 pub mod frontmatter;
 pub mod index;
+pub mod review;
 pub mod subjects;
 pub mod vault;
 

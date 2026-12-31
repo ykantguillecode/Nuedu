@@ -1,9 +1,10 @@
 // Métodos de `ws`: operaciones sobre archivos, propiedades y cambios externos.
 import { api, type Node } from "../api";
 import { editFm } from "../frontmatter";
-import { rebaseImages } from "../images";
-import { t } from "../i18n.svelte";
-import { stem, HOME, titleOf, sanitizeName, titleMatches, replaceTitle, findNode } from "./util";
+import { rebaseLinks } from "../images";
+import { isNote } from "../fileKinds";
+import { t, tError } from "../i18n.svelte";
+import { stem, lastSeg, HOME, titleOf, sanitizeName, titleMatches, replaceTitle, findNode, toDisk } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
 
 export const files = {
@@ -23,7 +24,7 @@ export const files = {
       const np = re(t.path);
       if (np !== t.path) {
         t.path = np;
-        t.name = stem(np);
+        t.name = t.kind === "file" ? lastSeg(np) : stem(np);
       }
     }
     const ex: Record<string, boolean> = {};
@@ -90,7 +91,7 @@ export const files = {
     await this.run(async () => {
       if (!(await this.saveUnder(n.path))) return;
       const newPath = await this.relocate(n.path, () => api.rename(n.path, name));
-      if (n.is_dir) return;
+      if (n.is_dir || !isNote(n.path)) return;
       const t = this.tabByPath(newPath);
       const md = t ? t.content : await api.read(newPath);
       // El H1 solo se reescribe si coincidía con el nombre anterior.
@@ -105,7 +106,9 @@ export const files = {
     const label = n.is_dir ? n.name : n.name.replace(/\.md$/, "");
     const question = n.is_dir
       ? t("¿Mover la carpeta «{nombre}» y todo su contenido a la papelera?", { nombre: label })
-      : t("¿Mover la nota «{nombre}» a la papelera?", { nombre: label });
+      : isNote(n.path)
+        ? t("¿Mover la nota «{nombre}» a la papelera?", { nombre: label })
+        : t("¿Mover el archivo «{nombre}» a la papelera?", { nombre: label });
     if (!(await this.confirm(question, t("Mover a la papelera")))) return;
     await this.run(async () => {
       const inside = (p: string) => p === n.path || p.startsWith(n.path + "/");
@@ -144,19 +147,30 @@ export const files = {
     await this.run(async () => {
       if (!(await this.saveUnder(path))) return;
       this.expanded[destDir] = true;
-      const isNote = this.nodesByPath.get(path)?.is_dir === false;
+      const isFile = this.nodesByPath.get(path)?.is_dir === false;
       const newPath = await this.relocate(path, () => api.move(path, destDir));
-      if (isNote && newPath !== path) await this.rebaseNoteImages(path, newPath);
-      this.status = t("Movido");
+      let failed = "";
+      if (newPath !== path) {
+        const moved = isFile ? [newPath].filter(isNote) : this.notes.map((n) => n.path).filter((p) => p.startsWith(newPath + "/"));
+        for (const note of moved) {
+          // Una nota ilegible no impide ajustar las demás.
+          try {
+            await this.rebaseNoteLinks(path + note.slice(newPath.length), note, path, newPath);
+          } catch (e) {
+            failed = tError(e);
+          }
+        }
+      }
+      this.status = failed || t("Movido");
     });
   },
 
-  /** Tras mover una nota, sus imágenes relativas siguen apuntando al mismo fichero. */
-  async rebaseNoteImages(this: Workspace, oldPath: string, newPath: string) {
+  /** Tras mover una nota, sus imágenes y enlaces relativos siguen apuntando al mismo fichero. */
+  async rebaseNoteLinks(this: Workspace, oldPath: string, newPath: string, movedFrom: string, movedTo: string) {
     const t = this.tabByPath(newPath);
     const view = t && t.id === this.activeId ? this.view : null;
     const md = view ? view.state.doc.toString() : t ? t.content : await api.read(newPath);
-    const changes = rebaseImages(md, oldPath, newPath);
+    const changes = rebaseLinks(md, oldPath, newPath, movedFrom, movedTo);
     if (!changes.length) return;
     if (view) view.dispatch({ changes });
     else {
@@ -219,17 +233,29 @@ export const files = {
     await this.moving;
     if (!this.vaultRoot) return;
     await this.refresh().catch(() => {});
+    // `paths` vacío: el vigilante perdió avisos y hay que revisarlo todo.
+    if (!paths.length || paths.includes(`${this.vaultRoot}/.nuedu/favorites.json`)) {
+      await this.favoriteSave;
+      await this.loadFavorites();
+    }
     for (const tab of [...this.tabs]) {
       if (tab.kind === "home") {
         if (!this.subjectById(tab.path.slice(HOME.length))) this.drop(tab.id);
         continue;
       }
-      if (!paths.includes(tab.path)) continue;
-      await this.saveChains.get(tab.id);
+      if (tab.kind === "file" && !this.nodesByPath.has(tab.path)) this.drop(tab.id);
+      if (tab.kind !== "note") continue;
+      if (paths.length && !paths.includes(tab.path)) continue;
       try {
-        const disk = await api.read(tab.path);
+        let saved: string, disk: string;
+        // Si se guardó mientras se leía, lo leído puede ser anterior: se repite.
+        do {
+          await this.saveChains.get(tab.id);
+          saved = tab.saved;
+          disk = await api.read(tab.path);
+        } while (saved !== tab.saved);
         if (disk === tab.saved) continue;
-        if (disk === tab.content) {
+        if (disk === toDisk(tab)) {
           tab.saved = disk;
           tab.dirty = false;
         } else if (!tab.dirty) this.reloadFromDisk(tab, disk);
@@ -240,10 +266,5 @@ export const files = {
       }
     }
     if (this.selectedDir && !findNode(this.tree, this.selectedDir)) this.selectedDir = null;
-    const validFavorites = this.favorites.filter((path) => findNode(this.tree, path) !== null);
-    if (validFavorites.length !== this.favorites.length) {
-      this.favorites = validFavorites;
-      await this.saveFavorites();
-    }
   },
 };

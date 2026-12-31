@@ -1,38 +1,30 @@
 //! Comandos Tauri: capa fina sobre `nuedu-core` y `nuedu-pdf`.
+#[cfg(target_os = "linux")]
+mod busqueda_dbus;
+mod cmd;
+mod entrada;
+mod integracion;
+mod media;
+mod plugins;
+mod state;
+
 use std::{
     collections::HashSet,
     fs,
     path::{Path, PathBuf},
-    sync::Mutex,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
+use notify::{RecursiveMode, Watcher as _};
 use nuedu_core::{
     config::{self, VaultConfig},
     index::{self, Index, Node, SearchResult},
     subjects::{self, Subject},
-    vault::{self, Vault},
+    vault::{self, Guardado, Vault},
 };
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
-
-#[derive(Default)]
-struct AppState {
-    vault: Mutex<Option<Vault>>,
-    index: Mutex<Index>,
-    /// Serializa las lecturas-modificaciones de subjects.json.
-    subjects: Mutex<()>,
-    watcher: Mutex<Option<RecommendedWatcher>>,
-}
-
-impl AppState {
-    fn vault(&self) -> Result<Vault, String> {
-        self.vault.lock().unwrap().clone().ok_or_else(|| "No hay vault abierto".into())
-    }
-}
-
-type St<'a> = State<'a, AppState>;
+use state::{AppState, St};
+use tauri::{AppHandle, Emitter, Manager};
 
 fn text(p: PathBuf) -> String {
     vault::ui_path(&p)
@@ -66,7 +58,16 @@ fn read_note(path: String, s: St) -> Result<String, String> {
 
 #[tauri::command(async)]
 fn write_note(path: String, content: String, s: St) -> Result<(), String> {
-    s.vault()?.write_note(&path, &content)
+    let v = s.vault()?;
+    let _files = s.files.lock().unwrap();
+    v.write_note(&path, &content)
+}
+
+#[tauri::command(async)]
+fn save_note(path: String, expected: String, content: String, s: St) -> Result<Guardado, String> {
+    let v = s.vault()?;
+    let _files = s.files.lock().unwrap();
+    v.save_note(&path, &expected, &content)
 }
 
 #[tauri::command(async)]
@@ -79,9 +80,17 @@ fn create_note(dir: String, name: String, s: St) -> Result<String, String> {
     s.vault()?.create_note(&dir, &name).map(text)
 }
 
+/// Nota nueva con nombre libre; `body` es la nota completa.
+#[tauri::command(async)]
+fn note_add(dir: String, title: String, body: String, s: St) -> Result<String, String> {
+    vault::valid_name(&title)?;
+    s.vault()?.add_note(&dir, &title, |_| body).map(text)
+}
+
 #[tauri::command(async)]
 fn rename_entry(path: String, new_name: String, s: St) -> Result<String, String> {
     let v = s.vault()?;
+    let _files = s.files.lock().unwrap();
     let _guard = s.subjects.lock().unwrap();
     v.rename_entry(&path, &new_name).map(text)
 }
@@ -89,13 +98,16 @@ fn rename_entry(path: String, new_name: String, s: St) -> Result<String, String>
 #[tauri::command(async)]
 fn move_entry(path: String, dest_dir: String, s: St) -> Result<String, String> {
     let v = s.vault()?;
+    let _files = s.files.lock().unwrap();
     let _guard = s.subjects.lock().unwrap();
     v.move_entry(&path, &dest_dir).map(text)
 }
 
 #[tauri::command(async)]
 fn delete_entry(path: String, s: St) -> Result<(), String> {
-    s.vault()?.delete_entry(&path)
+    let v = s.vault()?;
+    let _files = s.files.lock().unwrap();
+    v.delete_entry(&path)
 }
 
 #[tauri::command(async)]
@@ -114,10 +126,10 @@ fn subjects_get(s: St) -> Result<Vec<Subject>, String> {
 }
 
 #[tauri::command(async)]
-fn subjects_set(subjects: Vec<Subject>, s: St) -> Result<(), String> {
+fn subjects_set(subjects: Vec<Subject>, base: Vec<Subject>, s: St) -> Result<Vec<Subject>, String> {
     let v = s.vault()?;
     let _guard = s.subjects.lock().unwrap();
-    subjects::save(&v, subjects)
+    subjects::save(&v, subjects, &base)
 }
 
 #[tauri::command(async)]
@@ -246,18 +258,22 @@ fn last_vault_set(app: AppHandle, path: String) -> Result<(), String> {
     vault::write_atomic(&session_file(&app)?, json.as_bytes()).map_err(|e| e.to_string())
 }
 
-fn collect(ev: notify::Result<notify::Event>, root: &Path, out: &mut HashSet<String>) {
-    let Ok(ev) = ev else { return };
+/// Acumula las rutas cambiadas; true si se perdieron avisos y hay que revisarlo todo.
+fn collect(ev: notify::Result<notify::Event>, root: &Path, out: &mut HashSet<String>) -> bool {
+    let Ok(ev) = ev else { return true };
     if matches!(ev.kind, notify::EventKind::Access(_)) {
-        return;
+        return false;
     }
+    let rescan = ev.need_rescan();
     for p in ev.paths {
         let Ok(rel) = p.strip_prefix(root) else { continue };
-        if rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
+        let synced = rel == Path::new(".nuedu/subjects.json") || rel == Path::new(".nuedu/favorites.json");
+        if !synced && rel.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.')) {
             continue;
         }
         out.insert(vault::ui_path(&p));
     }
+    rescan
 }
 
 #[tauri::command(async)]
@@ -272,13 +288,20 @@ fn watch_vault(app: AppHandle, s: St) -> Result<(), String> {
     std::thread::spawn(move || {
         while let Ok(first) = rx.recv() {
             let mut paths = HashSet::new();
-            collect(first, &root, &mut paths);
-            while let Ok(ev) = rx.recv_timeout(Duration::from_millis(250)) {
-                collect(ev, &root, &mut paths);
+            let mut rescan = collect(first, &root, &mut paths);
+            // Con tope: escrituras continuas no deben dejar sin avisos a la interfaz.
+            let limit = Instant::now() + Duration::from_secs(2);
+            while let Some(left) = limit.checked_duration_since(Instant::now()) {
+                let Ok(ev) = rx.recv_timeout(left.min(Duration::from_millis(250))) else { break };
+                rescan |= collect(ev, &root, &mut paths);
             }
-            if !paths.is_empty() {
-                let _ = app.emit("vault-changed", paths.into_iter().collect::<Vec<String>>());
+            // Lista vacía: el frontend revisa todo.
+            if rescan {
+                paths.clear();
+            } else if paths.is_empty() {
+                continue;
             }
+            let _ = app.emit("vault-changed", paths.into_iter().collect::<Vec<String>>());
         }
     });
     Ok(())
@@ -286,16 +309,47 @@ fn watch_vault(app: AppHandle, s: St) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    #[cfg(target_os = "linux")]
+    if busqueda_dbus::atender() {
+        return;
+    }
+    // La instancia única tiene que ser el primer plugin: va en `entrada`.
+    let builder = entrada::registrar(tauri::Builder::default());
+    plugins::registrar(builder)
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
-            set_vault, vault_tree, search_vault, read_note, write_note, create_dir, create_note,
+            set_vault, vault_tree, search_vault, read_note, write_note, save_note, create_dir, create_note,
             meta_read, meta_write, last_vault_get, last_vault_set, watch_vault, rename_entry, delete_entry,
             move_entry, import_md, import_pdfs, subjects_get, subjects_set, config_get, config_set,
-            save_attachment, import_image, write_text_export
+            save_attachment, import_image, write_text_export, note_add,
+            cmd::estudio::cards_queue,
+            cmd::estudio::cards_grade,
+            cmd::estudio::cards_suspend,
+            cmd::estudio::exam_build,
+            cmd::estudio::exam_finish,
+            cmd::estudio::exam_history,
+            cmd::articulos::paper_fetch,
+            cmd::archivos::file_import,
+            cmd::archivos::file_open_external,
+            cmd::archivos::file_reveal,
+            cmd::archivos::media_url,
+            cmd::archivos::pdf_info,
+            cmd::archivos::pdf_page,
+            cmd::archivos::pdf_text,
+            cmd::escritorio::entradas_take,
+            cmd::escritorio::seleccion_sistema,
+            cmd::escritorio::integracion_estado,
+            cmd::escritorio::integracion_set,
+            cmd::ocr::ocr_capture,
+            cmd::plugins::plugins_list,
+            cmd::plugins::plugin_install,
+            cmd::plugins::plugin_remove,
+            cmd::plugins::plugin_set,
+            cmd::plugins::plugin_data_get,
+            cmd::plugins::plugin_data_set
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar la aplicación");

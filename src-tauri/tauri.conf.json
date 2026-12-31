@@ -19,9 +19,13 @@
       }
     ],
     "security": {
-      "csp": null,
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost data: blob: https: http:; media-src 'self' asset: http://asset.localhost blob: http://127.0.0.1:*; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost asset: http://asset.localhost data: blob: https: http:; worker-src 'self' blob:; frame-src nuedu-plugin: http://nuedu-plugin.localhost; object-src 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"],
       "assetProtocol": { "enable": true, "scope": [] }
     }
+  },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["nuedu"] } }
   },
   "bundle": {
     "active": true,
@@ -36,11 +40,23 @@
     "resources": ["libs/libpdfium.so"],
     "linux": {
       "deb": {
+        "desktopTemplate": "../packaging/linux/nuedu.desktop",
+        "recommends": ["tesseract-ocr", "tesseract-ocr-spa", "gstreamer1.0-plugins-good", "gstreamer1.0-libav"],
+        "files": {
+          "/usr/share/gnome-shell/search-providers/com.guille.nuedu.search-provider.ini": "../packaging/linux/com.guille.nuedu.search-provider.ini",
+          "/usr/share/dbus-1/services/com.guille.nuedu.Buscador.service": "../packaging/linux/com.guille.nuedu.Buscador.service"
+        },
         "provides": ["rsmd"],
         "conflicts": ["rsmd"],
         "replaces": ["rsmd"]
       },
       "rpm": {
+        "desktopTemplate": "../packaging/linux/nuedu.desktop",
+        "recommends": ["tesseract", "tesseract-langpack-spa", "gstreamer1-plugins-good", "gstreamer1-plugin-libav"],
+        "files": {
+          "/usr/share/gnome-shell/search-providers/com.guille.nuedu.search-provider.ini": "../packaging/linux/com.guille.nuedu.search-provider.ini",
+          "/usr/share/dbus-1/services/com.guille.nuedu.Buscador.service": "../packaging/linux/com.guille.nuedu.Buscador.service"
+        },
         "provides": ["rsmd"],
         "conflicts": ["rsmd"],
         "obsoletes": ["rsmd"]

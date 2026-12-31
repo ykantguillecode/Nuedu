@@ -18,14 +18,24 @@ export function titleOf(md: string): string | null {
   return null;
 }
 
+/** Corta por caracteres (no parte emojis) y a 200 bytes (el límite usual de nombre es 255). */
+function clip(s: string): string {
+  let out = "", bytes = 0;
+  for (const c of [...s].slice(0, 120)) {
+    bytes += new TextEncoder().encode(c).length;
+    if (bytes > 200) break;
+    out += c;
+  }
+  return out;
+}
+
 export function sanitizeName(s: string): string {
-  return s
+  return clip(s
     .replace(/[\\/:*?"<>|`~]/g, "-")
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^\.+/, "")
-    .replace(/[. ]+$/, "")
-    .slice(0, 120);
+    .replace(/^\.+/, ""))
+    .replace(/[. ]+$/, "");
 }
 
 export const titleMatches = (md: string, path: string) => {
@@ -33,8 +43,12 @@ export const titleMatches = (md: string, path: string) => {
   return !!title && sanitizeName(title) === stem(path);
 };
 
+export const eolOf = (md: string) => (md.includes("\r\n") ? "\r\n" : "\n");
+/** Texto de la pestaña con los fines de línea de su fichero. */
+export const toDisk = (tab: Tab, text = tab.content) => (tab.eol === "\r\n" ? text.replace(/\r?\n/g, "\r\n") : text);
+
 export const noteTab = (id: number, path: string, content: string): Tab =>
-  ({ id, path, name: stem(path), content, dirty: false, kind: "note", saved: content, sync: titleMatches(content, path) });
+  ({ id, path, name: stem(path), content, dirty: false, kind: "note", saved: content, eol: eolOf(content), sync: titleMatches(content, path) });
 
 export function replaceTitle(md: string, name: string) {
   const base = splitFm(md).bodyStart;

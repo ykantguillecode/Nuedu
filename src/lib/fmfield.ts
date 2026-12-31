@@ -6,7 +6,7 @@ const DELIM = /^---[ \t]*$/;
 /** Posición donde empieza el cuerpo (0 sin frontmatter). Solo lee las líneas de la cabecera. */
 export function fmEnd(state: EditorState): number {
   const { doc } = state;
-  if (doc.sliceString(0, 3) !== "---" || !DELIM.test(doc.line(1).text)) return 0;
+  if (!DELIM.test(doc.line(1).text.replace(/^\uFEFF/, ""))) return 0;
   for (let n = 2; n <= doc.lines; n++) {
     const line = doc.line(n);
     if (DELIM.test(line.text)) return Math.min(line.to + 1, doc.length);

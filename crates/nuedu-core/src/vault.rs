@@ -6,10 +6,12 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
+use serde::Serialize;
+
 use crate::subjects;
 
 pub const ATTACHMENTS: &str = "adjuntos";
-/// Error de `read_note` cuando no hay fichero (lo distingue `tabs.ts`).
+/// Error de `read_note` cuando no hay fichero.
 pub const NOT_FOUND: &str = "El archivo no existe";
 const IMAGES: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif"];
 
@@ -39,7 +41,13 @@ pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
             f.set_permissions(meta.permissions())?;
         }
         f.sync_all()?;
-        fs::rename(&tmp, &path)
+        replace(&tmp, &path)?;
+        // Sin esto el rename puede perderse tras un corte de luz.
+        #[cfg(unix)]
+        if let Some(dir) = path.parent() {
+            let _ = fs::File::open(dir).and_then(|d| d.sync_all());
+        }
+        io::Result::Ok(())
     })();
     if result.is_err() {
         let _ = fs::remove_file(&tmp);
@@ -47,9 +55,26 @@ pub fn write_atomic(path: &Path, content: &[u8]) -> io::Result<()> {
     result.map_err(|e| io::Error::new(e.kind(), format!("No se pudo guardar {name}: {e}")))
 }
 
+/// `rename` encima; en Windows reintenta si otro programa tiene el fichero abierto.
+fn replace(from: &Path, to: &Path) -> io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match fs::rename(from, to) {
+            Err(e) if cfg!(windows) && tries < 3 && matches!(e.raw_os_error(), Some(5 | 32)) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            result => return result,
+        }
+    }
+}
+
 pub fn valid_name(name: &str) -> Result<(), String> {
     let n = name.trim();
-    if n.is_empty() || n.starts_with('.') || n.contains('/') || n.contains('\\') {
+    if n.is_empty() || n.starts_with('.') || n.contains('/') || n.contains('\\')
+        // Solo en Windows: en Linux hay notas con `:` y sus copias de conflicto deben poder crearse.
+        || (cfg!(windows) && n.contains([':', '*', '?', '"', '<', '>', '|']))
+    {
         return Err("Nombre no válido".into());
     }
     Ok(())
@@ -95,7 +120,7 @@ pub fn percent_decode(s: &str) -> Result<String, String> {
 
 /// Exportación a un destino elegido por el usuario en el diálogo de guardado.
 pub fn write_text_export(dest: &Path, content: &str) -> Result<(), String> {
-    if !["md", "html", "htm"].iter().any(|e| has_ext(dest, e)) {
+    if !["md", "html", "htm", "svg"].iter().any(|e| has_ext(dest, e)) {
         return Err("Formato no soportado".into());
     }
     write_atomic(dest, content.as_bytes()).map_err(err)
@@ -106,6 +131,14 @@ pub fn ui_path(p: &Path) -> String {
     let s = p.to_string_lossy();
     // En Unix `\` es un carácter válido en un nombre: no se toca.
     if cfg!(windows) { s.replace('\\', "/") } else { s.into_owned() }
+}
+
+/// Resultado de un guardado comparado.
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(tag = "estado", rename_all = "lowercase")]
+pub enum Guardado {
+    Ok,
+    Conflicto { disco: String },
 }
 
 #[derive(Clone)]
@@ -153,6 +186,19 @@ impl Vault {
         write_atomic(&target, content.as_bytes()).map_err(err)
     }
 
+    /// Escribe solo si el disco sigue siendo `expected` (o ya es `content`, o no existe).
+    /// El llamador serializa esto con renombrar, mover y borrar.
+    pub fn save_note(&self, path: &str, expected: &str, content: &str) -> Result<Guardado, String> {
+        match self.read_note(path) {
+            Ok(disco) if disco != expected && disco != content => return Ok(Guardado::Conflicto { disco }),
+            Ok(_) => {}
+            Err(e) if e == NOT_FOUND => {}
+            Err(e) => return Err(e),
+        }
+        self.write_note(path, content)?;
+        Ok(Guardado::Ok)
+    }
+
     pub fn create_dir(&self, parent: &str, name: &str) -> Result<PathBuf, String> {
         valid_name(name)?;
         let path = self.resolve(parent)?.join(name.trim());
@@ -180,7 +226,10 @@ impl Vault {
         let dir = self.resolve(dir)?;
         let path = create_unique(&dir, stem, ".md", |i| format!(" ({i})"), b"").map_err(err)?;
         let title = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-        write_atomic(&path, body(&title).as_bytes()).map_err(err)?;
+        if let Err(e) = write_atomic(&path, body(&title).as_bytes()) {
+            let _ = fs::remove_file(&path);
+            return Err(e.to_string());
+        }
         Ok(path)
     }
 
@@ -195,6 +244,27 @@ impl Vault {
         create_unique(&dir, &stem, ".md", |i| format!(" ({i})"), &content).map_err(err)
     }
 
+    /// Copia un archivo cualquiera a la carpeta, por flujo y con nombre libre.
+    pub fn import_file(&self, src: &str, dir: &str) -> Result<PathBuf, String> {
+        let src = Path::new(src);
+        if !src.is_file() {
+            return Err("No es un archivo".into());
+        }
+        let name = src.file_name().ok_or("Ruta no válida")?.to_string_lossy();
+        // Un nombre oculto no se vería en el árbol.
+        let name = name.trim_start_matches('.');
+        let (stem, ext) = match name.rfind('.') {
+            Some(i) => name.split_at(i),
+            None => (name, ""),
+        };
+        let path = create_unique(&self.resolve(dir)?, stem, ext, |i| format!(" ({i})"), b"").map_err(err)?;
+        if let Err(e) = fs::copy(src, &path) {
+            let _ = fs::remove_file(&path);
+            return Err(err(e));
+        }
+        Ok(path)
+    }
+
     pub fn rename_entry(&self, path: &str, new_name: &str) -> Result<PathBuf, String> {
         valid_name(new_name)?;
         let src = self.resolve(path)?;
@@ -202,8 +272,11 @@ impl Vault {
             return Err("No se puede renombrar la carpeta raíz".into());
         }
         let mut name = new_name.trim().to_string();
-        if src.is_file() && !has_ext(Path::new(&name), "md") {
-            name.push_str(".md");
+        // Los archivos conservan su extensión: `a.pdf` -> `b` es `b.pdf`.
+        if let Some(ext) = src.extension().and_then(|e| e.to_str()).filter(|_| src.is_file())
+            && !has_ext(Path::new(&name), ext)
+        {
+            name = format!("{name}.{ext}");
         }
         let dst = src.parent().ok_or("Ruta no válida")?.join(&name);
         self.relocate(src, dst, "Ya existe un elemento con ese nombre")
@@ -229,7 +302,8 @@ impl Vault {
         if dst == src {
             return Ok(src);
         }
-        if dst.exists() {
+        // En discos sin mayúsculas, `bio.md` -> `Bio.md` "existe": es el propio origen.
+        if dst.exists() && (dst.is_symlink() || !dunce::canonicalize(&dst).is_ok_and(|p| p == src)) {
             return Err(exists.into());
         }
         let is_dir = src.is_dir();
@@ -330,6 +404,13 @@ mod tests {
     use crate::testutil::Tmp;
 
     #[test]
+    fn exporta_svg() {
+        let t = Tmp::new();
+        assert!(write_text_export(&t.0.join("esquema.svg"), "<svg/>").is_ok());
+        assert!(write_text_export(&t.0.join("esquema.exe"), "").is_err());
+    }
+
+    #[test]
     fn escritura_atomica() {
         let t = Tmp::new();
         let p = t.file("a.md", "viejo");
@@ -372,6 +453,49 @@ mod tests {
             assert!(v.write_note("roto.md", "y").is_err());
             assert!(!t.path().join("fuera.md").exists());
         }
+    }
+
+    #[test]
+    fn guardado_comparado() {
+        let t = Tmp::new();
+        t.file("a.md", "base");
+        let v = Vault::open(t.path().to_str().unwrap()).unwrap();
+        assert_eq!(v.save_note("a.md", "base", "mio"), Ok(Guardado::Ok));
+        assert_eq!(v.save_note("a.md", "base", "mio"), Ok(Guardado::Ok), "ya estaba escrito");
+        assert_eq!(v.save_note("a.md", "base", "otro"), Ok(Guardado::Conflicto { disco: "mio".into() }));
+        assert_eq!(v.read_note("a.md").unwrap(), "mio");
+        fs::remove_file(v.root.join("a.md")).unwrap();
+        assert_eq!(v.save_note("a.md", "mio", "nuevo"), Ok(Guardado::Ok));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nota_nueva_fallida_no_queda_vacia() {
+        let t = Tmp::new();
+        let v = Vault::open(t.path().to_str().unwrap()).unwrap();
+        let path = v.root.join("n.md");
+        let result = v.add_note(".", "n", |_| {
+            fs::remove_file(&path).unwrap();
+            std::os::unix::fs::symlink("no/existe", &path).unwrap();
+            "x".into()
+        });
+        assert!(result.is_err());
+        assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn archivos_copiados_sin_pisar_y_renombrar_conserva_extension() {
+        let t = Tmp::new();
+        let src = t.file("fuera/a.pdf", "pdf");
+        fs::create_dir(t.path().join("b")).unwrap();
+        let v = Vault::open(t.path().join("b").to_str().unwrap()).unwrap();
+        let src = src.to_str().unwrap();
+        assert_eq!(v.import_file(src, ".").unwrap(), v.root.join("a.pdf"));
+        assert_eq!(v.import_file(src, ".").unwrap(), v.root.join("a (2).pdf"));
+        assert_eq!(fs::read_to_string(v.root.join("a (2).pdf")).unwrap(), "pdf");
+        assert!(v.import_file(v.root.to_str().unwrap(), ".").is_err());
+        assert_eq!(v.rename_entry("a.pdf", "v1.2").unwrap(), v.root.join("v1.2.pdf"));
+        assert_eq!(v.rename_entry("v1.2.pdf", "c.PDF").unwrap(), v.root.join("c.PDF"));
     }
 
     #[test]

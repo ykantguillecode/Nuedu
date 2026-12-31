@@ -7,11 +7,12 @@
   let value = $state("");
 
   $effect(() => {
-    if (ws.dialog && !el.open) {
+    // El siguiente de la cola llega con el diálogo ya abierto.
+    if (ws.dialog) {
       value = ws.dialog.initial;
-      el.showModal();
+      if (!el.open) el.showModal();
       queueMicrotask(() => input?.select());
-    } else if (!ws.dialog && el.open) {
+    } else if (el.open) {
       el.close();
     }
   });

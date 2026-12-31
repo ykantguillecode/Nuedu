@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { en, i18n, t, tError } from "./i18n.svelte.ts";
+import { en, i18n, modules, t, tError } from "./i18n.svelte.ts";
 import { GROUPS } from "./emojis.ts";
 
 const root = new URL("../../", import.meta.url);
@@ -42,4 +42,13 @@ test("mismos parámetros en los dos idiomas y errores con partes variables", () 
   assert.equal(tError(new Error("No se pudo guardar a.md: lleno")), "Could not save a.md: lleno");
   i18n.lang = "es";
   assert.equal(tError("Ya existe"), "Ya existe");
+});
+
+test("los módulos no repiten claves con otra traducción", () => {
+  const seen = new Map(), clash = [];
+  for (const [es, value] of modules.flatMap(Object.entries)) {
+    if (seen.has(es) && seen.get(es) !== value) clash.push(es);
+    seen.set(es, value);
+  }
+  assert.deepEqual(clash, []);
 });
