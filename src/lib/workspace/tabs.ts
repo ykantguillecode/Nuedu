@@ -1,12 +1,15 @@
 // Métodos de `ws`: pestañas y guardado.
 import { api, type Subject } from "../api";
 import { external } from "../external";
+import { isNote } from "../fileKinds";
 import { t, tError } from "../i18n.svelte";
 import { lastSeg, stem, HOME, titleMatches, noteTab, eolOf, toDisk } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
 
 export const tabs = {
   async open(this: Workspace, path: string) {
+    // Lo que no es una nota va al visor: nunca se lee como texto.
+    if (!isNote(path)) return this.openView("file", path, lastSeg(path));
     await this.run(async () => {
       let tab = this.tabByPath(path);
       if (!tab) {

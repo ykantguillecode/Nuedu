@@ -6,6 +6,7 @@
   import type { Node } from "./api";
   import Icon from "./Icon.svelte";
   import { t } from "./i18n.svelte";
+  import { ICONS, isNote, kindOf } from "./fileKinds";
 
   let { nodes, depth = 0 }: { nodes: Node[]; depth?: number } = $props();
   const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/"));
@@ -31,7 +32,7 @@
       onclick={() => { if (n.is_dir) { ws.expanded[n.path] = !ws.expanded[n.path]; ws.selectedDir = n.path; } else ws.open(n.path); }}
     >
       {#if n.is_dir}<span class="chev"><Icon name={ws.expanded[n.path] ? "down" : "right"} size={14} /></span>{/if}
-      {#if n.icon}<span class="emoji">{n.icon}</span>{/if}{n.is_dir ? n.name : n.name.replace(/\.md$/, "")}
+      {#if n.icon}<span class="emoji">{n.icon}</span>{:else if !n.is_dir && !isNote(n.name)}<span class="kind"><Icon name={ICONS[kindOf(n.name)]} size={13} /></span>{/if}{n.is_dir ? n.name : n.name.replace(/\.md$/, "")}
     </button>
     {#if ws.has("favoritos")}
       <button class="icon-btn sm act" class:fav title={fav ? t("Quitar de favoritos") : t("Añadir a favoritos")} aria-label={fav ? t("Quitar de favoritos") : t("Añadir a favoritos")} onclick={() => ws.toggleFavorite(n.path)}><Icon name="star" size={13} fill={fav} /></button>
@@ -56,6 +57,7 @@
   .file { padding-left: 18px; }
   .chev { display: inline-block; width: 18px; color: var(--muted); vertical-align: -2px; }
   .emoji { margin-right: 6px; }
+  .kind { display: inline-block; margin-right: 6px; color: var(--muted); vertical-align: -2px; }
   .act { opacity: 0; }
   .act.fav { opacity: 1; color: var(--star); }
   .row:hover .act, .row:focus-within .act { opacity: 1; }

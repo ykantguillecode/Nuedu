@@ -1,5 +1,8 @@
 // Métodos de `ws`: importación y arrastre desde el sistema.
 import { api, type ImportResult } from "../api";
+import { archivos } from "../api/archivos";
+import { isNote, kindOf } from "../fileKinds";
+import { lastSeg } from "./util";
 import { t, tError } from "../i18n.svelte";
 import type { Workspace } from "../workspace.svelte";
 
@@ -25,7 +28,9 @@ export const imports = {
     this.nativeOver = p.type !== "drop";
     const dest = p.position ? this.dirAt(p.position.x, p.position.y) : null;
     this.dropTarget = p.type === "drop" ? null : dest;
-    if (p.type === "drop") void this.importDropped(p.paths ?? [], dest);
+    const r = window.devicePixelRatio || 1;
+    const at = p.position && { clientX: p.position.x / r, clientY: p.position.y / r };
+    if (p.type === "drop") void this.importDropped(p.paths ?? [], dest, at);
   },
 
   /** Copia imágenes soltadas a adjuntos/ y las inserta en la nota abierta. */
@@ -46,8 +51,10 @@ export const imports = {
     });
   },
 
-  async importDropped(this: Workspace, paths: string[], dir: string | null) {
-    const images = paths.filter((p) => /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(p));
+  /** `dir`: carpeta del árbol sobre la que se soltó; `at`: dónde, para preguntar qué hacer con los PDF. */
+  async importDropped(this: Workspace, paths: string[], dir: string | null, at?: { clientX: number; clientY: number }) {
+    // Sobre una carpeta, una imagen es un archivo más; fuera del árbol se inserta en la nota.
+    const images = dir ? [] : paths.filter((p) => kindOf(p) === "image");
     if (images.length) await this.importImages(images);
     paths = paths.filter((p) => !images.includes(p));
     if (!paths.length) return;
@@ -56,35 +63,47 @@ export const imports = {
       this.status = t("Abre una carpeta antes de soltar archivos");
       return;
     }
+    const pdfs = this.has("importarPdf") ? paths.filter((p) => kindOf(p) === "pdf") : [];
+    const rest = paths.filter((p) => !pdfs.includes(p));
+    if (rest.length) await this.addFiles(rest, d);
+    if (!pdfs.length) return;
+    const convert = () => this.convertPdfs(pdfs, d);
+    if (!at) return convert();
+    this.showMenu(at as MouseEvent, [
+      { label: t("Convertir en nota"), action: convert },
+      { label: t("Añadir el archivo"), action: () => this.addFiles(pdfs, d) },
+    ]);
+  },
+
+  /** Copia los archivos tal cual a la carpeta (las notas, como notas). */
+  async addFiles(this: Workspace, paths: string[], dir: string) {
     await this.run(async () => {
-      const pdfs: string[] = [];
       let last: string | null = null;
-      let skipped = 0;
+      const failed: string[] = [];
       for (const p of paths) {
-        const ext = p.split(".").pop()?.toLowerCase();
-        if (ext === "pdf") pdfs.push(p);
-        else if (ext === "md") last = await api.importMd(p, d);
-        else skipped++;
-      }
-      let failed: ImportResult[] = [];
-      if (pdfs.length) {
-        const res = await api.importPdfPaths(pdfs, d, (done, total, file) => {
-          this.status = file ? t("Importando PDF {i}/{n}: {archivo}…", { i: done + 1, n: total, archivo: file }) : t("Terminando importación…");
-        });
-        failed = res.failed;
-        last = res.ok[res.ok.length - 1]?.note ?? last;
+        try {
+          last = isNote(p) ? await api.importMd(p, dir) : await archivos.fileImport(p, dir);
+        } catch (e) {
+          failed.push(`${lastSeg(p)} (${tError(e)})`);
+        }
       }
       await this.refresh();
       if (last) {
-        this.expanded[d] = true;
+        this.expanded[dir] = true;
         await this.open(last);
       }
-      const parts = [t("Importado")];
-      if (failed.length) {
-        parts.push(t("{n} PDF con error: {lista}", { n: failed.length, lista: errors(failed) }));
-      }
-      if (skipped) parts.push(t("{n} archivo(s) ignorados: solo .pdf, .md e imágenes", { n: skipped }));
-      this.status = parts.join(" · ");
+      this.status = failed.length
+        ? t("{n} con error: {lista}", { n: failed.length, lista: failed.join("; ") })
+        : t("Importado");
+    });
+  },
+
+  async convertPdfs(this: Workspace, pdfs: string[], dir: string) {
+    await this.run(async () => {
+      const res = await api.importPdfPaths(pdfs, dir, (done, total, file) => {
+        this.status = file ? t("Importando PDF {i}/{n}: {archivo}…", { i: done + 1, n: total, archivo: file }) : t("Terminando importación…");
+      });
+      await this.finishPdfImport(dir, res.ok, res.failed);
     });
   },
 

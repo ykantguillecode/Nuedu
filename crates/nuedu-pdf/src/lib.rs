@@ -1,7 +1,6 @@
 //! Extracción de texto de PDF y limpieza a Markdown.
 pub mod viewer;
 
-use pdfium_render::prelude::*;
 use regex::Regex;
 use std::{panic, path::Path};
 
@@ -11,16 +10,10 @@ fn con_pdf_extract(bytes: &[u8]) -> Result<String, String> {
         .map_err(|e| e.to_string())
 }
 
-fn con_pdfium(bytes: &[u8], lib_dir: &Path) -> Result<String, String> {
-    panic::catch_unwind(|| -> Result<String, String> {
-        let bindings = Pdfium::bind_to_library(
-            Pdfium::pdfium_platform_library_name_at_path(lib_dir),
-        )
-        .or_else(|_| Pdfium::bind_to_system_library())
-        .map_err(|e| e.to_string())?;
-        let pdfium = Pdfium::new(bindings);
+fn con_pdfium(bytes: Vec<u8>, lib_dir: &Path) -> Result<String, String> {
+    viewer::en_pdfium(lib_dir, move |pdfium, _| {
         let doc = pdfium
-            .load_pdf_from_byte_slice(bytes, None)
+            .load_pdf_from_byte_vec(bytes, None)
             .map_err(|e| e.to_string())?;
         let mut out = String::new();
         for page in doc.pages().iter() {
@@ -30,14 +23,13 @@ fn con_pdfium(bytes: &[u8], lib_dir: &Path) -> Result<String, String> {
         }
         Ok(out)
     })
-    .map_err(|_| "pánico en pdfium".to_string())?
 }
 
 fn extraer_texto(bytes: Vec<u8>, lib_dir: &Path) -> Result<String, String> {
     let primero = con_pdf_extract(&bytes);
     match primero {
         Ok(t) if !t.trim().is_empty() => Ok(t),
-        _ => con_pdfium(&bytes, lib_dir).and_then(|t| {
+        _ => con_pdfium(bytes, lib_dir).and_then(|t| {
             if t.trim().is_empty() {
                 Err("El PDF no contiene texto (¿es un escaneo?)".into())
             } else { Ok(t) }

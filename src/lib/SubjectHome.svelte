@@ -3,6 +3,7 @@
   import Select from "./Select.svelte";
   import Icon from "./Icon.svelte";
   import { periodo } from "./menu";
+  import { countdown, daysLeft } from "./exams";
   import { locale, t } from "./i18n.svelte";
   import type { Parcial, Subject } from "./api";
 
@@ -24,20 +25,6 @@
   const set = (patch: Partial<Omit<Subject, "id">>) => void ws.updateSubject(id, patch);
   const setParcial = (p: Parcial, patch: Partial<Omit<Parcial, "id">>) => void ws.updateParcial(id, p.id, patch);
 
-  function daysLeft(iso: string): number | null {
-    if (!iso) return null;
-    const today = new Date().setHours(0, 0, 0, 0);
-    const days = Math.round((new Date(iso + "T00:00:00").getTime() - today) / 86400000);
-    return Number.isNaN(days) ? null : days;
-  }
-  function countdown(iso: string) {
-    const d = daysLeft(iso);
-    if (d === null) return "";
-    if (d > 1) return t("Faltan {n} días", { n: d });
-    if (d === 1) return t("Mañana");
-    if (d === 0) return t("Hoy");
-    return t("Pasado");
-  }
   const next = $derived(
     (s?.parciales ?? [])
       .filter((p) => (daysLeft(p.fecha) ?? -1) >= 0)
@@ -87,7 +74,7 @@
       <div class="head">
         <h1>{s.nombre}</h1>
         <p class="muted">
-          {#if next}{t("Próximo examen:")} <b>{next.nombre}</b> · {date(next.fecha)} · <span class="cd">{countdown(next.fecha)}</span>
+          {#if next}{t("Próximo examen:")} <b>{next.nombre}</b> · {date(next.fecha)} · <span class="cd">{countdown(next.fecha, t)}</span>
           {:else}{t("Sin exámenes programados")}{/if}
         </p>
       </div>
@@ -114,7 +101,7 @@
           </div>
           <div class="when">
             <input type="date" aria-label={t("Fecha del examen de {nombre}", { nombre: p.nombre })} value={p.fecha} onchange={(e) => setParcial(p, { fecha: e.currentTarget.value })} />
-            <span class="cd">{countdown(p.fecha)}</span>
+            <span class="cd">{countdown(p.fecha, t)}</span>
           </div>
           {@render list(own)}
           <button class="btn add" onclick={() => ws.newSubjectNote(id, p.id)}><Icon name="note" size={15} />{t("Nueva nota")}</button>

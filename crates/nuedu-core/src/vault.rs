@@ -120,7 +120,7 @@ pub fn percent_decode(s: &str) -> Result<String, String> {
 
 /// Exportación a un destino elegido por el usuario en el diálogo de guardado.
 pub fn write_text_export(dest: &Path, content: &str) -> Result<(), String> {
-    if !["md", "html", "htm"].iter().any(|e| has_ext(dest, e)) {
+    if !["md", "html", "htm", "svg"].iter().any(|e| has_ext(dest, e)) {
         return Err("Formato no soportado".into());
     }
     write_atomic(dest, content.as_bytes()).map_err(err)
@@ -244,6 +244,27 @@ impl Vault {
         create_unique(&dir, &stem, ".md", |i| format!(" ({i})"), &content).map_err(err)
     }
 
+    /// Copia un archivo cualquiera a la carpeta, por flujo y con nombre libre.
+    pub fn import_file(&self, src: &str, dir: &str) -> Result<PathBuf, String> {
+        let src = Path::new(src);
+        if !src.is_file() {
+            return Err("No es un archivo".into());
+        }
+        let name = src.file_name().ok_or("Ruta no válida")?.to_string_lossy();
+        // Un nombre oculto no se vería en el árbol.
+        let name = name.trim_start_matches('.');
+        let (stem, ext) = match name.rfind('.') {
+            Some(i) => name.split_at(i),
+            None => (name, ""),
+        };
+        let path = create_unique(&self.resolve(dir)?, stem, ext, |i| format!(" ({i})"), b"").map_err(err)?;
+        if let Err(e) = fs::copy(src, &path) {
+            let _ = fs::remove_file(&path);
+            return Err(err(e));
+        }
+        Ok(path)
+    }
+
     pub fn rename_entry(&self, path: &str, new_name: &str) -> Result<PathBuf, String> {
         valid_name(new_name)?;
         let src = self.resolve(path)?;
@@ -251,8 +272,11 @@ impl Vault {
             return Err("No se puede renombrar la carpeta raíz".into());
         }
         let mut name = new_name.trim().to_string();
-        if src.is_file() && !has_ext(Path::new(&name), "md") {
-            name.push_str(".md");
+        // Los archivos conservan su extensión: `a.pdf` -> `b` es `b.pdf`.
+        if let Some(ext) = src.extension().and_then(|e| e.to_str()).filter(|_| src.is_file())
+            && !has_ext(Path::new(&name), ext)
+        {
+            name = format!("{name}.{ext}");
         }
         let dst = src.parent().ok_or("Ruta no válida")?.join(&name);
         self.relocate(src, dst, "Ya existe un elemento con ese nombre")
@@ -380,6 +404,13 @@ mod tests {
     use crate::testutil::Tmp;
 
     #[test]
+    fn exporta_svg() {
+        let t = Tmp::new();
+        assert!(write_text_export(&t.0.join("esquema.svg"), "<svg/>").is_ok());
+        assert!(write_text_export(&t.0.join("esquema.exe"), "").is_err());
+    }
+
+    #[test]
     fn escritura_atomica() {
         let t = Tmp::new();
         let p = t.file("a.md", "viejo");
@@ -450,6 +481,21 @@ mod tests {
         });
         assert!(result.is_err());
         assert_eq!(fs::read_dir(t.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn archivos_copiados_sin_pisar_y_renombrar_conserva_extension() {
+        let t = Tmp::new();
+        let src = t.file("fuera/a.pdf", "pdf");
+        fs::create_dir(t.path().join("b")).unwrap();
+        let v = Vault::open(t.path().join("b").to_str().unwrap()).unwrap();
+        let src = src.to_str().unwrap();
+        assert_eq!(v.import_file(src, ".").unwrap(), v.root.join("a.pdf"));
+        assert_eq!(v.import_file(src, ".").unwrap(), v.root.join("a (2).pdf"));
+        assert_eq!(fs::read_to_string(v.root.join("a (2).pdf")).unwrap(), "pdf");
+        assert!(v.import_file(v.root.to_str().unwrap(), ".").is_err());
+        assert_eq!(v.rename_entry("a.pdf", "v1.2").unwrap(), v.root.join("v1.2.pdf"));
+        assert_eq!(v.rename_entry("v1.2.pdf", "c.PDF").unwrap(), v.root.join("c.PDF"));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+import { isNote } from "./fileKinds";
 import { ws } from "./workspace.svelte";
 
 function canDrop(src: string, dest: string): boolean {
@@ -57,7 +58,8 @@ export function dragsource(node: HTMLElement, getInfo: () => { path: string; lab
     const assign = el?.closest<HTMLElement>("[data-dropassign]")?.dataset.dropassign;
     const node = ws.nodesByPath.get(ws.drag.path);
     if (assign !== undefined && node && !node.is_dir) {
-      ws.dropTarget = sameGroup(node, assign) ? null : assign;
+      // Solo las notas tienen frontmatter donde anotar la asignatura.
+      ws.dropTarget = !isNote(node.path) || sameGroup(node, assign) ? null : assign;
       return;
     }
     const dest = el?.closest<HTMLElement>("[data-dropdir]")?.dataset.dropdir ?? null;

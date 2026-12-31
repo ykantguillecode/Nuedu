@@ -23,6 +23,16 @@ export function imageUrl(src: string, notePath: string): string {
   return path === null ? src : convertFileSrc(path);
 }
 
+/** Ruta relativa, codificada para Markdown, desde la nota `notePath` hasta `target`. */
+export function relativeSrc(notePath: string, target: string): string {
+  const dir = notePath.split(/[\\/]/).slice(0, -1);
+  const parts = target.split(/[\\/]/);
+  let same = 0;
+  while (same < dir.length && same < parts.length - 1 && dir[same] === parts[same]) same++;
+  const rel = [...dir.slice(same).map(() => ".."), ...parts.slice(same)].join("/");
+  return rel.replace(/[%\s()<>#?|]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase());
+}
+
 /**
  * Cambios que mantienen las imágenes y los enlaces relativos al pasar la nota de `from` a `to`.
  * `movedFrom` -> `movedTo` es lo que se movió (la nota o su carpeta): lo de dentro va con ella.
@@ -31,7 +41,6 @@ export function rebaseLinks(md: string, from: string, to: string, movedFrom = fr
   const start = splitFm(md).bodyStart;
   // Un \r impide cerrar los bloques de código; el espacio conserva los offsets.
   const body = md.slice(start).replace(/\r/g, " ");
-  const dir = to.split(/[\\/]/).slice(0, -1);
   const changes: { from: number; to: number; insert: string }[] = [];
   markdownLanguage.parser.parse(body).iterate({
     enter(node) {
@@ -47,12 +56,7 @@ export function rebaseLinks(md: string, from: string, to: string, movedFrom = fr
       if (target === null) return;
       if (target === movedFrom || target.startsWith(movedFrom + "/")) target = movedTo + target.slice(movedFrom.length);
       if (target === resolveImagePath(src, to)) return;
-      const parts = target.split(/[\\/]/);
-      let same = 0;
-      while (same < dir.length && same < parts.length - 1 && dir[same] === parts[same]) same++;
-      const rel = [...dir.slice(same).map(() => ".."), ...parts.slice(same)].join("/");
-      const insert = rel.replace(/[%\s()<>#?|]/g, (c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase());
-      changes.push({ from: start + node.from, to: start + node.to, insert: insert + hash });
+      changes.push({ from: start + node.from, to: start + node.to, insert: relativeSrc(to, target) + hash });
     },
   });
   return changes;

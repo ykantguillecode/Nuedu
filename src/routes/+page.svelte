@@ -261,7 +261,7 @@
         {/if}
       </div>
       {#if ws.nativeOver}
-        <div class="veil">{t("Suelta aquí para importar PDF, Markdown o imágenes")}</div>
+        <div class="veil">{t("Suelta aquí para añadir archivos")}</div>
       {/if}
     </section>
     {#if showProps && ws.active?.kind === "note"}

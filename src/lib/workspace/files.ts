@@ -2,8 +2,9 @@
 import { api, type Node } from "../api";
 import { editFm } from "../frontmatter";
 import { rebaseLinks } from "../images";
+import { isNote } from "../fileKinds";
 import { t, tError } from "../i18n.svelte";
-import { stem, HOME, titleOf, sanitizeName, titleMatches, replaceTitle, findNode, toDisk } from "./util";
+import { stem, lastSeg, HOME, titleOf, sanitizeName, titleMatches, replaceTitle, findNode, toDisk } from "./util";
 import type { Workspace, Tab } from "../workspace.svelte";
 
 export const files = {
@@ -23,7 +24,7 @@ export const files = {
       const np = re(t.path);
       if (np !== t.path) {
         t.path = np;
-        t.name = stem(np);
+        t.name = t.kind === "file" ? lastSeg(np) : stem(np);
       }
     }
     const ex: Record<string, boolean> = {};
@@ -90,7 +91,7 @@ export const files = {
     await this.run(async () => {
       if (!(await this.saveUnder(n.path))) return;
       const newPath = await this.relocate(n.path, () => api.rename(n.path, name));
-      if (n.is_dir) return;
+      if (n.is_dir || !isNote(n.path)) return;
       const t = this.tabByPath(newPath);
       const md = t ? t.content : await api.read(newPath);
       // El H1 solo se reescribe si coincidía con el nombre anterior.
@@ -105,7 +106,9 @@ export const files = {
     const label = n.is_dir ? n.name : n.name.replace(/\.md$/, "");
     const question = n.is_dir
       ? t("¿Mover la carpeta «{nombre}» y todo su contenido a la papelera?", { nombre: label })
-      : t("¿Mover la nota «{nombre}» a la papelera?", { nombre: label });
+      : isNote(n.path)
+        ? t("¿Mover la nota «{nombre}» a la papelera?", { nombre: label })
+        : t("¿Mover el archivo «{nombre}» a la papelera?", { nombre: label });
     if (!(await this.confirm(question, t("Mover a la papelera")))) return;
     await this.run(async () => {
       const inside = (p: string) => p === n.path || p.startsWith(n.path + "/");
@@ -144,11 +147,11 @@ export const files = {
     await this.run(async () => {
       if (!(await this.saveUnder(path))) return;
       this.expanded[destDir] = true;
-      const isNote = this.nodesByPath.get(path)?.is_dir === false;
+      const isFile = this.nodesByPath.get(path)?.is_dir === false;
       const newPath = await this.relocate(path, () => api.move(path, destDir));
       let failed = "";
       if (newPath !== path) {
-        const moved = isNote ? [newPath] : this.notes.map((n) => n.path).filter((p) => p.startsWith(newPath + "/"));
+        const moved = isFile ? [newPath].filter(isNote) : this.notes.map((n) => n.path).filter((p) => p.startsWith(newPath + "/"));
         for (const note of moved) {
           // Una nota ilegible no impide ajustar las demás.
           try {

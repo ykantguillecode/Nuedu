@@ -253,7 +253,7 @@ const base: Record<string, string> = {
   "Nueva asignatura": "New subject",
   "Abrir carpeta": "Open folder",
   "Ctrl+O abrir · Ctrl+\\ barra lateral · Ctrl+S guardar · Ctrl+W cerrar pestaña": "Ctrl+O open · Ctrl+\\ sidebar · Ctrl+S save · Ctrl+W close tab",
-  "Suelta aquí para importar PDF, Markdown o imágenes": "Drop here to import PDF, Markdown or images",
+  "Suelta aquí para añadir archivos": "Drop here to add files",
   "Sin carpeta": "No folder",
   "{n} palabras": "{n} words",
   "Pestañas anteriores": "Previous tabs",

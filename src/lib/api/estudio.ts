@@ -19,8 +19,8 @@ export type Pregunta = {
   respuesta: string; tarjeta: string; nota: string; linea: number;
 };
 export type Respuesta = { opcion: number | null; texto: string; puntos: number | null };
-export type Resultado = { nota: number; puntos: number[] };
-export type ResumenExamen = { fecha: number; nota: number; preguntas: number; segundos: number };
+export type Resultado = { nota: number; puntos: number[]; aviso: string | null };
+export type ResumenExamen = { fecha: number; nota: number; preguntas: number; segundos: number; ambito: Ambito };
 
 export const estudio = {
   cardsQueue: (ambito: Ambito, hoy: number, nuevas: number) => invoke<Cola>("cards_queue", { ambito, hoy, nuevas }),

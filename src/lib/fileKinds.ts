@@ -1,0 +1,28 @@
+// Qué es cada archivo, por su extensión.
+export type FileKind = "note" | "pdf" | "image" | "video" | "audio" | "other";
+
+const KINDS: [FileKind, RegExp][] = [
+  ["note", /\.md$/i],
+  ["pdf", /\.pdf$/i],
+  ["image", /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i],
+  // Las mismas que sirve `media.rs`.
+  ["video", /\.(mp4|m4v|webm|ogv|mov|mkv)$/i],
+  ["audio", /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba)$/i],
+];
+
+export const kindOf = (path: string): FileKind => KINDS.find(([, re]) => re.test(path))?.[0] ?? "other";
+export const isNote = (path: string) => kindOf(path) === "note";
+
+// La misma lista que en `cmd/archivos.rs`, que es quien lo impide: aquí solo se oculta el botón.
+export const isExecutable = (path: string) =>
+  /\.(exe|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|msi|msc|lnk|scr|pif|cpl|hta|reg|jar|desktop|sh|run|bin|app|appimage|command)$/i.test(path);
+
+export const ICONS = { note: "note", pdf: "pdf", image: "image", video: "monitor", audio: "file", other: "file" } as const;
+
+/** Segundos como `m:ss` u `h:mm:ss`. */
+export function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const two = (n: number) => String(n).padStart(2, "0");
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return `${h ? `${h}:${two(m)}` : two(m)}:${two(s % 60)}`;
+}

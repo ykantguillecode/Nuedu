@@ -1,8 +1,8 @@
 //! Artículos por DOI o PubMed.
-#![allow(unused_variables)] // stubs
 use nuedu_papers::Articulo;
 
 #[tauri::command(async)]
 pub fn paper_fetch(entrada: String) -> Result<Articulo, String> {
-    Err("No implementado".into())
+    let r = nuedu_papers::reconocer(&entrada).ok_or("Escribe un DOI, un PMID o un enlace de doi.org o PubMed")?;
+    nuedu_papers::descargar(&r)
 }

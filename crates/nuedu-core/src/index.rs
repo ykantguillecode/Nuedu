@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::{
     frontmatter,
     subjects::{self, Subject},
-    vault::{ATTACHMENTS, Vault, has_ext, ui_path},
+    vault::{Vault, has_ext, ui_path},
 };
 
 #[derive(Serialize)]
@@ -92,7 +92,7 @@ fn entries(dir: &Path) -> std::io::Result<Vec<(String, PathBuf, bool, fs::DirEnt
             let name = e.file_name().to_string_lossy().into_owned();
             let kind = e.file_type().ok()?;
             let path = e.path();
-            let visible = !name.starts_with('.') && (kind.is_dir() || kind.is_file() && has_ext(&path, "md"));
+            let visible = !name.starts_with('.') && (kind.is_dir() || kind.is_file());
             visible.then(|| (name, path, kind.is_dir(), e))
         })
         .collect())
@@ -120,10 +120,9 @@ impl Index {
             let (children, meta) = if is_dir {
                 // Una subcarpeta ilegible no aborta el árbol.
                 let children = self.build(v, &path, subjects, old).unwrap_or_default();
-                if name == ATTACHMENTS && children.is_empty() {
-                    continue;
-                }
                 (children, Meta { icon: dir_icon(&path), ..Meta::default() })
+            } else if !has_ext(&path, "md") {
+                (vec![], Meta::default())
             } else {
                 let key = (mtime, stat.len());
                 let meta = match old.remove(&path) {
@@ -165,7 +164,9 @@ fn collect(dir: &Path, query: &str, results: &mut Vec<SearchResult>) -> std::io:
             let _ = collect(&path, query, results);
             continue;
         }
-        let content = fs::read_to_string(&path).unwrap_or_default();
+        // Solo se busca dentro de las notas; de lo demás, en el nombre.
+        let is_note = has_ext(&path, "md");
+        let content = if is_note { fs::read_to_string(&path).unwrap_or_default() } else { String::new() };
         let line = if query.is_empty() {
             None
         } else {
@@ -184,7 +185,7 @@ fn collect(dir: &Path, query: &str, results: &mut Vec<SearchResult>) -> std::io:
             })
             .unwrap_or_default();
         results.push(SearchResult {
-            name: path.file_stem().unwrap_or_default().to_string_lossy().into(),
+            name: if is_note { path.file_stem().unwrap_or_default().to_string_lossy().into() } else { name },
             path: ui_path(&path),
             is_dir: false,
             excerpt,
@@ -250,6 +251,21 @@ mod tests {
         assert_eq!(tree[0].children[0].tags, ["otra"]);
         assert_eq!(tree[0].children[0].subject, None);
         assert_eq!(search(&v, "OTRA").unwrap()[0].name, "a");
+    }
+
+    #[test]
+    fn arbol_mixto_y_busqueda_solo_dentro_de_notas() {
+        let t = Tmp::new();
+        t.file("a.md", "clave\n");
+        t.file("adjuntos/foto.png", "clave");
+        t.file(".oculto.pdf", "");
+        let v = vault(&t);
+        let tree = Index::default().tree(&v).unwrap();
+        assert_eq!(tree.iter().map(|n| &n.name).collect::<Vec<_>>(), ["adjuntos", "a.md"]);
+        assert_eq!(tree[0].children[0].name, "foto.png");
+        let found = |q| search(&v, q).unwrap().into_iter().map(|r| r.name).collect::<Vec<_>>();
+        assert_eq!(found("clave"), ["a"]);
+        assert_eq!(found("FOTO"), ["foto.png"]);
     }
 
     #[cfg(unix)]
