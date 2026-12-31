@@ -36,6 +36,9 @@ pub struct SearchResult {
     pub is_dir: bool,
     pub excerpt: String,
     pub tags: Vec<String>,
+    /// El nombre contiene la búsqueda: va antes que las coincidencias de contenido.
+    #[serde(skip)]
+    pub en_titulo: bool,
 }
 
 #[derive(Clone, Default)]
@@ -151,10 +154,27 @@ impl Index {
     }
 }
 
+/// Letra sin tilde ni diéresis; la eñe se queda.
+pub(crate) fn sin_acento(c: char) -> char {
+    match c {
+        'á' | 'à' | 'ä' | 'â' => 'a',
+        'é' | 'è' | 'ë' | 'ê' => 'e',
+        'í' | 'ì' | 'ï' | 'î' => 'i',
+        'ó' | 'ò' | 'ö' | 'ô' => 'o',
+        'ú' | 'ù' | 'ü' | 'û' => 'u',
+        c => c,
+    }
+}
+
+fn plegar(s: &str) -> String {
+    s.to_lowercase().chars().map(sin_acento).collect()
+}
+
+/// Ignora mayúsculas y acentos; primero las coincidencias de título.
 pub fn search(v: &Vault, query: &str) -> Result<Vec<SearchResult>, String> {
     let mut results = Vec::new();
-    collect(&v.root, &query.trim().to_lowercase(), &mut results).map_err(|e| e.to_string())?;
-    results.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    collect(&v.root, &plegar(query.trim()), &mut results).map_err(|e| e.to_string())?;
+    results.sort_by(|a, b| b.en_titulo.cmp(&a.en_titulo).then_with(|| natural_cmp(&a.name, &b.name)));
     Ok(results)
 }
 
@@ -170,9 +190,10 @@ fn collect(dir: &Path, query: &str, results: &mut Vec<SearchResult>) -> std::io:
         let line = if query.is_empty() {
             None
         } else {
-            content.lines().find(|l| l.to_lowercase().contains(query))
+            content.lines().find(|l| plegar(l).contains(query))
         };
-        if !query.is_empty() && line.is_none() && !name.to_lowercase().contains(query) {
+        let en_titulo = plegar(&name).contains(query);
+        if !query.is_empty() && line.is_none() && !en_titulo {
             continue;
         }
         let excerpt = line
@@ -190,6 +211,7 @@ fn collect(dir: &Path, query: &str, results: &mut Vec<SearchResult>) -> std::io:
             is_dir: false,
             excerpt,
             tags: frontmatter::tags(&content),
+            en_titulo,
         });
     }
     Ok(())
@@ -266,6 +288,19 @@ mod tests {
         let found = |q| search(&v, q).unwrap().into_iter().map(|r| r.name).collect::<Vec<_>>();
         assert_eq!(found("clave"), ["a"]);
         assert_eq!(found("FOTO"), ["foto.png"]);
+    }
+
+    #[test]
+    fn busqueda_sin_acentos_y_titulo_primero() {
+        let t = Tmp::new();
+        t.file("a.md", "La genética mendeliana\n");
+        t.file("Genética.md", "");
+        t.file("año.md", "");
+        let v = vault(&t);
+        let found = |q| search(&v, q).unwrap().into_iter().map(|r| r.name).collect::<Vec<_>>();
+        assert_eq!(found("GENETICA"), ["Genética", "a"]);
+        assert_eq!(found("genétíca"), ["Genética", "a"]);
+        assert!(found("ano").is_empty());
     }
 
     #[cfg(unix)]

@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::frontmatter;
+use crate::{frontmatter, index::sin_acento};
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TipoTarjeta { Manual, Definicion, Hueco, Lista, Tabla, Formula }
@@ -47,15 +47,8 @@ pub fn normalizar(s: &str) -> String {
     let plano: String = s
         .to_lowercase()
         .chars()
-        .map(|c| match c {
-            'á' | 'à' | 'ä' | 'â' => 'a',
-            'é' | 'è' | 'ë' | 'ê' => 'e',
-            'í' | 'ì' | 'ï' | 'î' => 'i',
-            'ó' | 'ò' | 'ö' | 'ô' => 'o',
-            'ú' | 'ù' | 'ü' | 'û' => 'u',
-            c if c.is_alphanumeric() => c,
-            _ => ' ',
-        })
+        .map(sin_acento)
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
         .collect();
     plano.split_whitespace().collect::<Vec<_>>().join(" ")
 }

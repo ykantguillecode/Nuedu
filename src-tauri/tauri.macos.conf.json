@@ -1,6 +1,7 @@
 {
   "bundle": {
     "resources": ["libs/libpdfium.dylib"],
+    "fileAssociations": [{ "ext": ["md"], "mimeType": "text/markdown", "role": "Editor", "rank": "Alternate" }],
     "macOS": { "signingIdentity": "-" }
   }
 }

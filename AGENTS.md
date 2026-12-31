@@ -7,10 +7,16 @@ App de escritorio para estudiantes (Tauri 2 + Svelte 5 + CodeMirror 6, licencia 
 - `src/routes/`: pantalla principal y layout.
 - `src/lib/`: editor (`Editor.svelte`, `blocks.ts`, `tables.ts`, `livePreview.ts`), exportación (`pdf.ts`, `exportHtml.ts`, `chart.ts`).
 - `src/lib/workspace/` y `workspace.svelte.ts`: estado de la aplicación.
-- `src/lib/api.ts`: único punto de contacto con los comandos de Tauri.
+- `src/lib/api.ts` y `src/lib/api/`: único punto de contacto con los comandos de Tauri.
+- `src/lib/features/`: acciones de menú por módulo; `src/lib/i18n/`: traducciones por módulo.
+- `src/lib/` además: esquema (`outline.ts`, `outlineSvg.ts`), tarjetas y exámenes (`ReviewView`, `ExamView`), visor (`FileView`, `viewers/`), plugins (`plugins/`, ver `docs/PLUGINS.md`).
 - `src-tauri/src/lib.rs`: comandos Tauri finos (`#[tauri::command(async)]`), vigilancia de la carpeta y sesión. Los comandos se registran en `generate_handler!`.
-- `crates/nuedu-core`: lógica de bóveda sin Tauri (vault, index, frontmatter, subjects, config).
-- `crates/nuedu-pdf`: extracción de texto de PDF.
+- `src-tauri/src/cmd/`: comandos por módulo. `entrada.rs` (argv, segunda instancia, `nuedu://`), `integracion/` (menús del sistema), `busqueda_dbus.rs` (KRunner y GNOME, `--servicio-busqueda`), `media.rs` (servidor local de vídeo y audio), `plugins.rs`.
+- `crates/nuedu-core`: lógica de bóveda sin Tauri (vault, index, frontmatter, subjects, config, cards, review, exam).
+- `crates/nuedu-pdf`: texto y visor de PDF.
+- `crates/nuedu-papers` (DOI y PubMed) y `crates/nuedu-ocr` (captura y OCR).
+- `packaging/linux`: ficheros que instalan deb y rpm.
+- `.github/workflows`: `ci.yml` (cada push y PR) y `release.yml` (etiquetas).
 - `docs/PARIDAD.md`: comparativa con Notion y Obsidian y plan de paridad.
 
 ## Reparto de modelos

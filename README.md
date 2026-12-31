@@ -8,6 +8,8 @@
 
 Aplicación de escritorio para estudiantes: organiza los apuntes por asignatura y parcial, y los escribe en Markdown. Todo se guarda en una carpeta de tu disco. No hay cuenta, ni sincronización, ni nube.
 
+Las funciones descritas aquí son las de la rama actual; la última versión publicada puede no tenerlas todas.
+
 Versión 1.0.0-alpha.4 · GPL-3.0-or-later
 
 ## Qué es
@@ -20,7 +22,7 @@ Versión 1.0.0-alpha.4 · GPL-3.0-or-later
 
 **Asignaturas y parciales.** Vista de asignaturas con su ficha (profesor, créditos, cuatrimestre, descripción) y sus parciales con fecha. La asignatura de una nota sale de su frontmatter y, si falta, de su carpeta. Renombrar una asignatura guarda el nombre anterior como alias y no reescribe las notas.
 
-**Asistente de configuración.** Se abre si la bóveda no tiene `.nuedu/config.json` y se puede reabrir desde Ajustes. Cuatro pasos: estudios (Universidad, Instituto o Por libre), asignaturas detectadas, escritura (Inter Display o serif, tamaño y ancho) y funciones. Desactivar una función oculta su botón, atajo y menú; no borra datos.
+**Asistente de configuración.** Se abre si la bóveda no tiene `.nuedu/config.json` y se puede reabrir desde Ajustes. Seis pasos: estudios (Universidad, Instituto o Por libre), asignaturas detectadas, escritura (Inter Display o serif, tamaño y ancho), funciones, integración con el sistema y plugins. Desactivar una función oculta su botón, atajo y menú; no borra datos.
 
 **Apariencia e idioma.** Tema claro, oscuro o el del sistema (por defecto, y cambia en vivo). Interfaz en español de España o en inglés; por defecto, español si el sistema está en español e inglés en los demás casos. Se eligen en Ajustes (o en el primer paso del asistente), se aplican sin reiniciar y son preferencias de la aplicación, no de la bóveda. Los datos (claves del frontmatter, bloques `grafica`, `.nuedu`) no se traducen. El PDF y el HTML exportados son siempre claros y usan el idioma elegido.
 
@@ -40,11 +42,24 @@ Versión 1.0.0-alpha.4 · GPL-3.0-or-later
 
   `tipo` admite `barras`, `linea` o `puntos`. `x` son las etiquetas y cada línea restante es una serie. Si la sintaxis falla, el bloque muestra el error.
 - Fuente serif por nota con `fuente: serif` en el frontmatter, o por defecto en la bóveda.
-- Esquema: mapa mental con los encabezados de la nota.
-- Búsqueda dentro de la nota y en toda la bóveda.
+- Esquema: mapa mental de la nota con tres niveles de detalle, exportable como SVG o insertable en la nota.
+- Búsqueda dentro de la nota y en toda la bóveda. La de la bóveda ignora acentos y pone primero las coincidencias de título.
+
+**Estudiar.**
+- Tarjetas sacadas de tus apuntes (`pregunta :: respuesta`, definiciones, listas, tablas, fórmulas, negritas), sin IA ni red, con repaso espaciado. Las tarjetas malas se descartan.
+- Simulacros de examen (test, verdadero o falso, respuesta corta y desarrollo), con reloj y penalización. Cerrar a mitad pierde el intento.
+- Cuenta atrás hasta el próximo parcial en la barra de estado.
+
+**Artículos y archivos.**
+- Guardar un artículo por DOI o PubMed como nota, con autores, revista y resumen.
+- La bóveda muestra todos los archivos: visor de PDF, imágenes, audio y vídeo, con marcas de tiempo en la nota. Los demás se abren con la aplicación del sistema.
+
+**OCR de una zona.** «Capturar texto de la pantalla» reconoce una región y deja guardarla como nota. En Linux usa el portal de capturas y `tesseract` (con `tesseract-ocr-spa` para los acentos); en Windows y macOS, el OCR del sistema.
+
+**Plugins.** Se instalan desde una carpeta, corren aislados y sin red, y piden permisos. Véase [docs/PLUGINS.md](docs/PLUGINS.md).
 
 **Importar y exportar.**
-- Importar PDF: crea una nota por archivo. Usa pdf-extract y, si falla, libpdfium. Un PDF escaneado da error, porque no hay OCR.
+- Importar PDF: crea una nota por archivo. Usa pdf-extract y, si falla, libpdfium. No hace OCR, así que un PDF escaneado da error.
 - Exportar nota (o carpeta, a PDF) a PDF con Inter y fórmulas incluidas, a HTML autocontenido o a Markdown.
 
 ## Dónde se guardan los datos
@@ -59,6 +74,8 @@ mi-bóveda/
     ├── config.json      ajustes de la bóveda (asistente)
     ├── subjects.json    asignaturas y parciales
     ├── favorites.json   favoritos
+    ├── repaso.json      progreso de las tarjetas
+    ├── examenes.json    historial de simulacros
     └── workspace.json   sesión: pestañas y disposición
 ```
 
@@ -76,6 +93,30 @@ etiquetas: [herencia, mendel]
 - `asignatura: ninguna` deja la nota fuera de las asignaturas. Si la asignatura del frontmatter no coincide con la de la carpeta, el parcial de la carpeta se ignora.
 - `subjects.json` se escribe al editar las asignaturas por primera vez. Sin él, las asignaturas se derivan de las carpetas de primer nivel. Si el fichero está corrupto, la app da error y no lo sobrescribe.
 - Los ficheros se escriben de forma atómica. Las carpetas `.orbitrs` y `.rsmd` de versiones anteriores se migran a `.nuedu`.
+
+## Red
+
+Nuedu no sincroniza ni envía telemetría. «Guardar artículo» consulta doi.org y PubMed al pulsar «Buscar». Las imágenes remotas que pongas en una nota se cargan de su servidor.
+
+## Integración con el sistema
+
+Desde **Ajustes > Integración** se instalan, sin administrador y de forma reversible, los menús y asociaciones de tu plataforma: lanzador y enlaces `nuedu://`, menús de Dolphin, Nautilus y Nemo, y el buscador de KRunner en Linux; menú del Explorador en Windows; atajo global en Windows y macOS.
+
+Búsqueda desde el sistema (a partir de 3 letras, hasta 8 resultados, en la última bóveda abierta):
+
+- **KDE:** KRunner, al activarlo en Ajustes. Reinicia KRunner para que aparezca.
+- **GNOME:** solo con los paquetes deb y rpm, que instalan el proveedor para todo el sistema; la AppImage no puede.
+- **Windows y macOS:** no hay proveedor propio; depende de que el índice del sistema cubra tus `.md`.
+
+Línea de órdenes:
+
+```
+nuedu [archivo…]              abre archivos
+nuedu --guardar <archivo…>    guarda copias en la bóveda
+nuedu --guardar-seleccion     crea una nota con el texto seleccionado (o copiado)
+nuedu --ocr                   captura texto de la pantalla
+nuedu --sin-plugins           arranca con los plugins desactivados
+```
 
 ## Atajos
 
@@ -111,15 +152,21 @@ cargo clippy --workspace --all-targets
 ## Estructura
 
 - `src/`: frontend en Svelte 5 y SvelteKit. `lib/workspace/` tiene el estado por módulos y `lib/api.ts` es el único puente con Tauri.
-- `src-tauri/`: comandos Tauri finos, vigilancia de la carpeta y sesión. Incluye `libs/libpdfium.so`.
-- `crates/nuedu-core/`: lógica de bóveda sin Tauri (vault, index, frontmatter, subjects, config).
-- `crates/nuedu-pdf/`: extracción de texto de PDF.
+- `src-tauri/`: comandos Tauri finos, vigilancia de la carpeta, sesión e integración con el escritorio. Incluye `libs/libpdfium.so`.
+- `crates/nuedu-core/`: lógica de bóveda sin Tauri (vault, index, frontmatter, subjects, config, tarjetas, repaso y exámenes).
+- `crates/nuedu-pdf/`: texto y visor de PDF.
+- `crates/nuedu-papers/`: DOI y PubMed.
+- `crates/nuedu-ocr/`: captura y OCR.
+- `packaging/linux/`: ficheros que instalan deb y rpm.
 - [docs/PARIDAD.md](docs/PARIDAD.md): comparativa con Notion y Obsidian y plan de paridad.
 
 ## Limitaciones
 
-- El uso diario solo se ha probado en Linux. El instalador de Windows pasa los tests en CI, pero nadie ha probado la interfaz en un Windows real.
-- No hay OCR ni sincronización, y no están previstos.
+- El uso diario solo se ha probado en Linux. El código específico de Windows y macOS (integración, OCR, atajo global) está sin probar en equipos reales.
+- El buscador de GNOME y los menús de Nautilus y Nemo están sin probar en esos escritorios.
+- No hay sincronización, y no está prevista.
+- Las tarjetas salen de reglas sobre el texto: algunas serán malas.
+- La reproducción de vídeo y audio en Linux depende de los códecs de GStreamer instalados.
 
 ## Licencia
 

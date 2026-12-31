@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "fileAssociations": [{ "ext": ["md"], "mimeType": "text/markdown", "role": "Editor" }]
+  }
+}

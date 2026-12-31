@@ -1,4 +1,4 @@
-//! Ficheros del usuario en `~/.local/share`: lanzador y menús de Dolphin, Nautilus y Nemo.
+//! Ficheros del usuario en `~/.local/share`: lanzador, menús de Dolphin, Nautilus y Nemo, y KRunner.
 use std::{
     env, fs,
     os::unix::fs::PermissionsExt,
@@ -9,10 +9,11 @@ use std::{
 use tauri::AppHandle;
 
 use super::Integracion;
+use crate::busqueda_dbus::BUS;
 
 /// Distingue lo que escribió Nuedu: lo demás ni se pisa ni se borra.
 const MARCA: &str = "X-Nuedu-Integracion";
-const IDS: [&str; 4] = ["menu", "dolphin", "nautilus", "nemo"];
+const IDS: [&str; 5] = ["menu", "dolphin", "nautilus", "nemo", "krunner"];
 
 /// Argumento de `Exec=` según la especificación de ficheros `.desktop`.
 fn exec_quote(s: &str) -> String {
@@ -33,9 +34,12 @@ fn sh_quote(s: &str) -> String {
 }
 
 /// Ruta relativa a la carpeta de datos, contenido y si debe ser ejecutable.
-fn fichero(id: &str, exe: &str) -> Option<(&'static str, String, bool)> {
+type Fichero = (&'static str, String, bool);
+
+/// Ficheros de cada integración; vacío si no existe.
+fn ficheros(id: &str, exe: &str) -> Vec<Fichero> {
     let e = exec_quote(exe);
-    Some(match id {
+    vec![match id {
         // Mismo nombre que el lanzador de deb/rpm: lo sustituye en vez de duplicarlo.
         "menu" => (
             "applications/Nuedu.desktop",
@@ -70,8 +74,28 @@ fn fichero(id: &str, exe: &str) -> Option<(&'static str, String, bool)> {
             ),
             false,
         ),
-        _ => return None,
-    })
+        // El plugin de KRunner y el servicio que D-Bus arranca al buscar.
+        "krunner" => {
+            return vec![
+                (
+                    "krunner/dbusplugins/nuedu.desktop",
+                    format!(
+                        "[Desktop Entry]\nType=Service\nName=Nuedu\nComment=Search notes\nComment[es]=Buscar notas\n\
+                         Icon=nuedu\nX-KDE-PluginInfo-Name={BUS}\nX-KDE-PluginInfo-EnabledByDefault=true\n\
+                         X-Plasma-API=DBus\nX-Plasma-DBusRunner-Service={BUS}\nX-Plasma-DBusRunner-Path=/krunner\n\
+                         X-Plasma-Runner-Min-Letter-Count=3\n{MARCA}=true\n"
+                    ),
+                    false,
+                ),
+                (
+                    "dbus-1/services/com.guille.nuedu.Buscador.service",
+                    format!("# {MARCA}\n[D-BUS Service]\nName={BUS}\nExec={} --servicio-busqueda\n", sh_quote(exe)),
+                    false,
+                ),
+            ];
+        }
+        _ => return Vec::new(),
+    }]
 }
 
 fn propio(path: &Path) -> bool {
@@ -82,23 +106,35 @@ fn escribir(base: &Path, exe: &str, id: &str, activa: bool) -> Result<(), String
     if exe.contains(['\n', '\r']) {
         return Err("Ruta no válida".into());
     }
-    let (rel, contenido, ejecutable) = fichero(id, exe).ok_or("Integración desconocida")?;
-    let path = base.join(rel);
-    if fs::symlink_metadata(&path).is_ok() && !propio(&path) {
+    let ficheros = ficheros(id, exe);
+    if ficheros.is_empty() {
+        return Err("Integración desconocida".into());
+    }
+    // Se mira todo antes de tocar nada.
+    let ajeno = |p: PathBuf| fs::symlink_metadata(&p).is_ok() && !propio(&p);
+    if ficheros.iter().any(|(rel, ..)| ajeno(base.join(rel))) {
         return Err("Ya existe un archivo que Nuedu no creó".into());
     }
     let err = |e: std::io::Error| e.to_string();
-    if !activa {
-        return if path.exists() { fs::remove_file(path).map_err(err) } else { Ok(()) };
+    for (rel, contenido, ejecutable) in ficheros {
+        let path = base.join(rel);
+        if !activa {
+            if path.exists() {
+                fs::remove_file(path).map_err(err)?;
+            }
+            continue;
+        }
+        fs::create_dir_all(path.parent().ok_or("Ruta no válida")?).map_err(err)?;
+        fs::write(&path, contenido).map_err(err)?;
+        let modo = if ejecutable { 0o755 } else { 0o644 };
+        fs::set_permissions(path, fs::Permissions::from_mode(modo)).map_err(err)?;
     }
-    fs::create_dir_all(path.parent().ok_or("Ruta no válida")?).map_err(err)?;
-    fs::write(&path, contenido).map_err(err)?;
-    let modo = if ejecutable { 0o755 } else { 0o644 };
-    fs::set_permissions(path, fs::Permissions::from_mode(modo)).map_err(err)
+    Ok(())
 }
 
 fn instalada(base: &Path, id: &str) -> bool {
-    fichero(id, "").is_some_and(|(rel, ..)| propio(&base.join(rel)))
+    let ficheros = ficheros(id, "");
+    !ficheros.is_empty() && ficheros.iter().all(|(rel, ..)| propio(&base.join(rel)))
 }
 
 fn base() -> Result<PathBuf, String> {
@@ -110,7 +146,7 @@ fn base() -> Result<PathBuf, String> {
 }
 
 /// En una AppImage el ejecutable vive en un montaje temporal: vale `$APPIMAGE`.
-fn exe() -> Result<String, String> {
+pub(crate) fn exe() -> Result<String, String> {
     match env::var("APPIMAGE") {
         Ok(a) => Ok(a),
         Err(_) => env::current_exe().map(|p| p.to_string_lossy().into_owned()).map_err(|e| e.to_string()),
@@ -137,6 +173,12 @@ pub(crate) fn poner(_app: &AppHandle, id: &str, activa: bool) -> Result<(), Stri
     if id == "menu" {
         // Para que el escritorio vea los tipos ya; si no está, lo hará al iniciar sesión.
         let _ = Command::new("update-desktop-database").arg(base.join("applications")).status();
+    }
+    if id == "krunner" {
+        // Que D-Bus vea el servicio sin reiniciar la sesión.
+        let _ = Command::new("dbus-send")
+            .args(["--session", "--type=method_call", "--dest=org.freedesktop.DBus", "/", "org.freedesktop.DBus.ReloadConfig"])
+            .status();
     }
     Ok(())
 }
@@ -168,6 +210,8 @@ mod tests {
         let script = base.join("nautilus/scripts/Guardar en Nuedu");
         assert!(fs::metadata(&script).unwrap().permissions().mode() & 0o100 != 0);
         assert_eq!(sh_quote("a'b"), r"'a'\''b'");
+        let servicio = fs::read_to_string(base.join("dbus-1/services/com.guille.nuedu.Buscador.service")).unwrap();
+        assert!(servicio.contains("Exec='/opt/mis apps/50% $x/nuedu' --servicio-busqueda"), "{servicio}");
 
         for id in IDS {
             escribir(&base, exe, id, false).unwrap();

@@ -6,7 +6,7 @@ Referencia: estado conocido de ambos productos en 2026. Quedan fuera, por decisi
 
 Leyenda: ✅ completo · ◐ parcial o mediante plugin · ❌ no tiene
 
-| Área | Nuedu 1.0.0-alpha.2 | Obsidian | Notion |
+| Área | Nuedu (rama de desarrollo) | Obsidian | Notion |
 |---|---|---|---|
 | Datos locales en Markdown | ✅ | ✅ | ❌ (exporta) |
 | Funciona sin conexión | ✅ | ✅ | ◐ |
@@ -20,12 +20,15 @@ Leyenda: ✅ completo · ◐ parcial o mediante plugin · ❌ no tiene
 | Asignaturas y parciales | ✅ nativo | ◐ a mano o plugins | ◐ plantillas y bases de datos |
 | Fechas de examen y cuenta atrás | ✅ | ◐ plugins | ◐ |
 | Importar PDF a texto | ✅ | ◐ plugins | ◐ |
-| Visor y anotación de PDF | ❌ | ◐ visor, sin anotar | ◐ visor |
+| Visor y anotación de PDF | ◐ visor, sin anotar | ◐ visor, sin anotar | ◐ visor |
 | Exportar a PDF | ✅ nota o carpeta | ✅ nota | ✅ |
 | Esquema / mapa mental de la nota | ✅ | ◐ esquema; mapa con plugin | ◐ índice |
 | Enlaces `[[ ]]` y retroenlaces | ❌ | ✅ | ✅ |
 | Grafo | ❌ | ✅ | ❌ |
 | Apertura rápida y paleta de órdenes | ❌ | ✅ | ✅ |
+| Repaso espaciado y simulacros de examen | ✅ a partir de la nota | ◐ plugins | ◐ plantillas |
+| OCR de una zona de la pantalla | ✅ | ◐ plugins | ❌ |
+| Buscar notas desde el sistema | ◐ KRunner y GNOME (deb/rpm) | ❌ | ❌ |
 | Plantillas | ❌ | ✅ | ✅ |
 | Callouts | ❌ | ✅ | ✅ |
 | Vista dividida | ❌ | ✅ | ◐ panel lateral |
@@ -51,11 +54,10 @@ Orden por valor para estudiar dividido por coste. Cada fase se cierra con su cri
 | 2 | Callouts (definición, teorema, ojo, examen) | Se ven en editor, PDF y HTML | Bajo |
 | 2 | Calendario de exámenes de todas las asignaturas | Vista única ordenada por fecha | Bajo |
 | 3 | Vista dividida (dos notas, o nota y esquema) | Cada panel conserva cursor e historial | Medio |
-| 3 | Repaso espaciado a partir de la nota | Tarjetas en Markdown, estado en `.nuedu` | Medio |
-| 3 | Visor de PDF junto a la nota | Abrir la diapositiva de origen al lado | Medio |
+| 3 | Visor de PDF junto a la nota (ya hay visor en pestaña) | Abrir la diapositiva de origen al lado | Medio |
 | 4 | Diagramas sencillos (flujo) | Bloque de texto, sin cargar Mermaid completo | Medio |
 | 4 | Menú superior Archivo/Editar/Ver y marco de ventana propio | Mismas acciones y atajos que el resto | Medio |
-| 4 | Windows y macOS | Rutas y pdfium por plataforma, build en CI | Medio |
+| 4 | Windows y macOS | Probar en equipos reales (ya hay build y CI) | Medio |
 
 ## Descartado
 

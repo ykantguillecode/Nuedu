@@ -9,6 +9,7 @@
     dolphin: ["Dolphin", t("«Guardar en Nuedu» en el menú de los archivos")],
     nautilus: ["Nautilus", t("«Guardar en Nuedu» en el menú de los archivos")],
     nemo: ["Nemo", t("«Guardar en Nuedu» en el menú de los archivos")],
+    krunner: ["KRunner", t("Buscar notas desde KRunner; se ve tras reiniciarlo o volver a iniciar sesión")],
     explorador: [t("Explorador de archivos"), t("«Guardar en Nuedu» en el menú de los archivos")],
     atajo: [t("Atajo global"), t("Ctrl/Cmd+Alt+Mayús+N guarda el texto copiado")],
   });

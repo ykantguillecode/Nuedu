@@ -10,7 +10,7 @@ mod macos;
 mod windows;
 
 #[cfg(target_os = "linux")]
-pub(crate) use linux::{estado, iniciar, poner};
+pub(crate) use linux::{estado, exe, iniciar, poner};
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{estado, iniciar, poner};
 #[cfg(windows)]
