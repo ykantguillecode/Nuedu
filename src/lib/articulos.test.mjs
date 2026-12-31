@@ -17,6 +17,8 @@ globalThis.fakeApi = {
 
 const { notaArticulo, buscarArticulo } = await import("./features/articulos.ts");
 const { readProps } = await import("./frontmatter.ts");
+const { setLang } = await import("./i18n.svelte.ts");
+setLang("es"); // la CI corre en inglés
 
 const a = {
   titulo: "Gene <img src=x> study", autores: ["Ana Pérez", "Bo Li, Jr."], revista: "PloS: one", anio: 2007,
