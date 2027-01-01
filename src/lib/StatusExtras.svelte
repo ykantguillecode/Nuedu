@@ -34,5 +34,5 @@
 <style>
   div { display: flex; min-width: 0; }
   div.empty { flex-direction: column; align-items: center; gap: 4px; }
-  button { background: none; border: 0; color: inherit; font: inherit; font-size: 12px; cursor: pointer; padding: 0 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button { background: none; border: 0; color: inherit; font: inherit; font-size: 12px; cursor: pointer; padding: 0 8px; min-height: 24px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

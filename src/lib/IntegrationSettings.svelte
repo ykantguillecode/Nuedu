@@ -49,10 +49,10 @@
 
 <style>
   p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
-  ul { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  label { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--pane); border: 1px solid var(--border); border-radius: 9px; cursor: pointer; font-size: 13px; }
+  ul { list-style: none; margin: 0 0 12px; padding: 0; }
+  label { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
   label span { flex: 1; display: flex; flex-direction: column; }
   small { color: var(--muted); font-size: 12px; }
-  input { width: 16px; height: 16px; accent-color: var(--accent); }
-  .error { color: var(--danger); }
+  input { width: 18px; height: 18px; accent-color: var(--accent); }
+  p.error { color: var(--danger-text); }
 </style>

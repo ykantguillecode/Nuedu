@@ -14,6 +14,7 @@
   let btn: HTMLButtonElement;
   let pos = $state({ left: 0, top: 0, width: 0 });
   let active = $state(0);
+  const id = $props.id();
 
   const current = $derived(options.find((o) => o.value === value));
 
@@ -38,7 +39,8 @@
       if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); show(); }
       return;
     }
-    if (e.key === "Escape") { e.preventDefault(); open = false; }
+    if (e.key === "Tab") open = false;
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); open = false; }
     else if (e.key === "ArrowDown") { e.preventDefault(); active = Math.min(options.length - 1, active + 1); }
     else if (e.key === "ArrowUp") { e.preventDefault(); active = Math.max(0, active - 1); }
     else if (e.key === "Enter") { e.preventDefault(); if (options[active]) pick(options[active].value); }
@@ -53,8 +55,12 @@
 <button
   bind:this={btn}
   class="sel-btn"
+  role="combobox"
   aria-haspopup="listbox"
   aria-expanded={open}
+  aria-label={label && current && current.label !== label ? `${label}: ${current.label}` : label || undefined}
+  aria-controls={open ? `${id}-list` : undefined}
+  aria-activedescendant={open ? `${id}-${active}` : undefined}
   {disabled}
   onclick={() => (open ? (open = false) : show())}
   onkeydown={key}
@@ -64,10 +70,12 @@
 </button>
 
 {#if open}
-  <div class="sel-pop" role="listbox" style:left="{pos.left}px" style:top="{pos.top}px" style:min-width="{pos.width}px">
+  <div class="sel-pop" role="listbox" id="{id}-list" aria-label={label || undefined} style:left="{pos.left}px" style:top="{pos.top}px" style:min-width="{pos.width}px">
     {#each options as o, i (o.value)}
       <button
         role="option"
+        id="{id}-{i}"
+        tabindex="-1"
         aria-selected={o.value === value}
         class:act={i === active}
         class:cur={o.value === value}
@@ -79,7 +87,7 @@
 {/if}
 
 <style>
-  .sel-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; background: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+  .sel-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; height: 28px; padding: 0 8px; background: transparent; border: 1px solid var(--field-border); border-radius: 6px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
   .sel-btn:hover:not(:disabled) { background: var(--raised); }
   .sel-btn:focus-visible { outline: none; border-color: var(--accent); background: var(--raised); }
   .sel-btn:disabled { opacity: .45; cursor: default; }

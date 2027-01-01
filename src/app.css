@@ -7,7 +7,7 @@
   --side: #181818;
   --border: #2b2b2b;
   --text: #cccccc;
-  --muted: #8b8b8b;
+  --muted: #a3a3a3;
   --accent: #0078d4;
   --hover: #2a2d2e;
   --active: #37373d;
@@ -19,7 +19,8 @@
   --danger-text: #f48771;
   --on-accent: #ffffff;
   --field: #1f1f1f;
-  --placeholder: #7a7a7a;
+  --placeholder: #8b8b8b;
+  --field-border: #6e6e6e;
   --line: #3a3a3a;
   --code-bg: #2a2a2a;
   --selection: #264f78;
@@ -62,6 +63,7 @@
   --danger-text: #a1260d;
   --field: #ffffff;
   --placeholder: #66696f;
+  --field-border: #85878d;
   --line: #c2c4cb;
   --code-bg: #eef0f3;
   --selection: #b4d5fe;
@@ -110,7 +112,7 @@ input,
 textarea {
   background-color: var(--field);
   color: var(--text);
-  border-color: var(--border);
+  border-color: var(--field-border);
 }
 input::placeholder,
 textarea::placeholder {
@@ -159,7 +161,11 @@ summary:focus-visible {
 }
 .icon-btn:hover:not(:disabled) { background: var(--raised-hover); color: var(--strong); }
 .icon-btn.on { color: var(--strong); background: var(--hover); }
-.icon-btn.sm { width: 22px; height: 22px; }
+.icon-btn.sm { width: 24px; height: 24px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
 
 *::-webkit-scrollbar {
   width: 10px;

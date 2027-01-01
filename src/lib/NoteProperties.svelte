@@ -50,7 +50,7 @@
           <span class="k">{t("Asignatura")}</span>
           <Select
             value={subject?.id ?? NONE}
-            label={t("Sin asignatura")}
+            label={t("Asignatura")}
             options={[
               { value: NONE, label: t("Sin asignatura") },
               ...ws.subjects.map((s) => ({ value: s.id, label: s.nombre })),
@@ -65,7 +65,7 @@
           <Select
             value={node?.parcial ?? NONE}
             disabled={!subject}
-            label={t("Ninguno")}
+            label={term.uno}
             options={[{ value: NONE, label: t("Ninguno") }, ...(subject?.parciales ?? []).map((p) => ({ value: p.id, label: p.nombre }))]}
             onchange={setParcial}
           />
@@ -81,7 +81,7 @@
         <span class="k">{t("Letra de la nota")}</span>
         <Select
           value={props.fuente}
-          label={t("La de la bóveda")}
+          label={t("Letra de la nota")}
           options={[{ value: "", label: t("La de la bóveda") }, { value: "display", label: "Inter Display" }, { value: "serif", label: "Serif" }]}
           onchange={(v) => ws.setProperty("fuente", v || null)}
         />
@@ -121,13 +121,13 @@
 
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .k { font-size: 12px; color: var(--muted); }
-  input { min-width: 0; background-color: transparent; border: 1px solid transparent; border-radius: 6px; color: var(--text); font-size: 13px; padding: 4px 8px; }
+  input { min-width: 0; background-color: transparent; border: 1px solid var(--field-border); border-radius: 6px; color: var(--text); font-size: 13px; padding: 4px 8px; }
   input[type="date"] { width: 100%; box-sizing: border-box; }
   input:hover { background-color: var(--raised); }
   input:focus { outline: none; border-color: var(--accent); background-color: var(--raised); }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .tag { display: inline-flex; align-items: center; gap: 4px; background: var(--raised); border-radius: 10px; padding: 1px 4px 1px 9px; font-size: 12px; }
-  .tag button { display: grid; place-items: center; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 3px; }
+  .tag button { display: grid; place-items: center; width: 24px; height: 24px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
   .tag button:hover { color: var(--strong); }
   .taginput { flex: 1; min-width: 80px; }
 </style>

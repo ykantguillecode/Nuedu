@@ -66,6 +66,7 @@
         const [src, hash] = url.split("#");
         const file = src ? resolveImagePath(src, path()) : null;
         if (file && (isNote(file) || ws.nodesByPath.has(file))) void abrirEnlace(file, hash);
+        else if (src) ws.fail(t("El archivo no existe"));
       },
     });
   }
@@ -131,6 +132,7 @@
       ".cm-link": { color: "var(--link)", textDecoration: "underline", cursor: "pointer" },
       ".cm-checkbox": { width: "1em", height: "1em", margin: "0 .5em 0 0", verticalAlign: "-0.12em", accentColor: "var(--accent)", cursor: "pointer" },
       ".cm-img": { display: "inline-block", maxWidth: "100%", verticalAlign: "bottom", textIndent: "0", cursor: "pointer" },
+      ".cm-file": { verticalAlign: "bottom", textIndent: "0" },
       ".cm-img img": { maxWidth: "100%", height: "auto", borderRadius: "6px" },
       ".cm-img-error, .cm-chart-error": { color: "var(--danger-text)" },
       ".cm-chart": { padding: "8px 0", textAlign: "center", cursor: "pointer" },
@@ -171,7 +173,9 @@
         EditorView.domEventHandlers({
           contextmenu(event, v) {
             event.preventDefault();
-            ws.showMenu(event, editorMenu(v));
+            const src = (event.target as HTMLElement).closest<HTMLElement>(".cm-img")?.dataset.src;
+            const viewer = src ? [{ label: t("Abrir en el visor"), action: () => v.state.facet(editorEnv).open(src) }, { separator: true }] : [];
+            ws.showMenu(event, [...viewer, ...editorMenu(v)]);
             return true;
           },
         }),

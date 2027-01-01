@@ -260,7 +260,7 @@
   label { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
   .ambito { margin-bottom: 10px; }
   .campo:is(label) { align-items: stretch; cursor: default; }
-  input[type="number"], input[type="text"], textarea { min-width: 0; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 14px; }
+  input[type="number"], input[type="text"], textarea { min-width: 0; box-sizing: border-box; border: 1px solid var(--field-border); border-radius: 6px; padding: 6px 8px; font-size: 14px; }
   textarea { resize: vertical; }
   input { accent-color: var(--accent); }
   input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); }

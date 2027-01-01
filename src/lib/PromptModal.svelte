@@ -18,7 +18,7 @@
   });
 </script>
 
-<dialog bind:this={el} oncancel={(e) => { e.preventDefault(); ws.answer(null); }}>
+<dialog bind:this={el} aria-label={ws.dialog?.label} oncancel={(e) => { e.preventDefault(); ws.answer(null); }}>
   {#if ws.dialog}
     <form onsubmit={(e) => { e.preventDefault(); ws.answer(ws.dialog?.kind === "confirm" ? true : value); }}>
       {#if ws.dialog.kind === "prompt"}
@@ -42,7 +42,7 @@
   dialog::backdrop { background: var(--backdrop); }
   label { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
   p { margin: 0; font-size: 14px; line-height: 1.5; }
-  input { background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--strong); padding: 8px 10px; font: inherit; font-size: 14px; }
+  input { background: var(--pane); border: 1px solid var(--field-border); border-radius: 6px; color: var(--strong); padding: 8px 10px; font: inherit; font-size: 14px; }
   input:focus { outline: none; border-color: var(--accent); }
   .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   button { background: var(--raised); border: 1px solid var(--border); border-radius: 6px; padding: 5px 14px; font-size: 13px; cursor: pointer; }

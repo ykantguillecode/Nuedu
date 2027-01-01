@@ -213,9 +213,13 @@ const plugin = ViewPlugin.fromClass(
 
 const openLinks = EditorView.domEventHandlers({
   mousedown(event, view) {
-    if (!(event.ctrlKey || event.metaKey) || !(event.target as HTMLElement).closest(".cm-link")) return false;
+    if (event.button !== 0 || event.shiftKey || !(event.target as HTMLElement).closest(".cm-link")) return false;
     const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
     if (pos === null) return false;
+    // En la línea que se está editando el clic coloca el cursor: allí, Ctrl+clic.
+    const line = view.state.doc.lineAt(pos).number;
+    const editing = view.hasFocus && view.state.selection.ranges.some((r) => view.state.doc.lineAt(r.head).number === line);
+    if (editing && !(event.ctrlKey || event.metaKey)) return false;
     for (const side of [1, -1] as const) {
       for (let n: SyntaxNode | null = syntaxTree(view.state).resolveInner(pos, side); n; n = n.parent) {
         if (n.name !== "Link" && n.name !== "Autolink" && n.name !== "URL") continue;

@@ -25,6 +25,8 @@ export type Tab = {
   eol?: "\n" | "\r\n";
 };
 
+export type Mode = "subjects" | "files" | "search" | "favorites" | "tags";
+
 export type SessionState = {
   tabs: { path: string; kind: TabKind }[];
   active: string | null;
@@ -58,7 +60,13 @@ export class Workspace {
   sideWidth = $state(280);
   showSide = $state(true);
   showMap = $state(false);
+  mode = $state<Mode>("subjects");
+  showProps = $state(true);
+  /** Sección abierta de Ajustes; null = cerrado. */
+  settings = $state<string | null>(null);
   status = $state("");
+  /** Último `status` que fue un error: la barra de estado lo destaca mientras siga a la vista. */
+  errorText = $state("");
   dialog = $state<Dialog | null>(null);
   /** Diálogos que esperan a que se conteste el actual. */
   dialogQueue: Dialog[] = [];
@@ -68,7 +76,10 @@ export class Workspace {
   paper = $state<{ dir: string | null } | null>(null);
   /** Última pestaña de nota activa (para insertar desde el visor). */
   lastNoteId = $state<number | null>(null);
-  menu = $state<{ x: number; y: number; items: MenuItem[] } | null>(null);
+  menu = $state<{ x: number; y: number; items: MenuItem[]; bar?: number } | null>(null);
+  /** A dónde vuelve el foco al cerrar un menú, y la selección que tenía. */
+  focusBack: HTMLElement | null = null;
+  rangeBack: Range | null = null;
 
   picker = $state<{ path: string; resolve: (v: string | null) => void } | null>(null);
   drag = $state<{ path: string; label: string; x: number; y: number } | null>(null);
@@ -125,8 +136,12 @@ export class Workspace {
     await p;
   }
 
+  fail(message: string) {
+    this.status = this.errorText = message;
+  }
+
   async run(fn: () => Promise<void>) {
-    try { await fn(); } catch (e) { this.status = tError(e); }
+    try { await fn(); } catch (e) { this.fail(tError(e)); }
   }
 }
 

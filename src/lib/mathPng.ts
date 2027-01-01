@@ -1,5 +1,6 @@
 // Fórmulas para las exportaciones: sintaxis `$...$` / `$$...$$` para marked y rasterizado de KaTeX a PNG.
 import katex from "katex";
+import { t } from "./i18n.svelte";
 import type { MarkedExtension } from "marked";
 
 /** Mismas reglas que la vista previa del editor. Tokens `math` (en línea) y `mathBlock`, ambos con `tex`. */
@@ -128,7 +129,7 @@ export async function texToPng(tex: string, display: boolean, fontSize = 11): Pr
     const pad = SCALE;
     const left = Math.min(...ops.map((o) => o.x)) - pad, right = Math.max(...ops.map((o) => o.x + o.w)) + pad;
     const top = Math.min(baseline, ...ops.map((o) => o.y)), bottom = Math.max(baseline, ...ops.map((o) => o.y + o.h));
-    if (!ops.length) throw new Error("Fórmula vacía");
+    if (!ops.length) throw new Error(t("Fórmula vacía"));
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(right - left);
     canvas.height = Math.ceil(bottom - top);

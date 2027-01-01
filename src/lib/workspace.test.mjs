@@ -245,3 +245,16 @@ test("las vistas virtuales no se persisten", () => {
   assert.deepEqual([s.tabs.filter((t) => t.kind === "repaso"), s.active], [[], null]);
   ws.drop(ws.activeId);
 });
+
+test("filesOf da los archivos de una asignatura, sin notas ni carpetas", () => {
+  const file = (name, subject, parcial = null) => ({ path: `/v/${name}`, name, is_dir: false, children: [], subject, parcial });
+  ws.tree = [
+    { ...file("Bio", "bio"), is_dir: true, children: [file("a.pdf", "bio", "p1"), file("nota.md", "bio", "p1"), file("b.png", "bio")] },
+    file("suelto.mp4", null),
+  ];
+  const names = (...args) => ws.filesOf(...args).map((n) => n.name);
+  assert.deepEqual(names("bio"), ["a.pdf", "b.png"]);
+  assert.deepEqual(names("bio", "p1"), ["a.pdf"]);
+  assert.deepEqual(names("bio", null), ["b.png"]);
+  assert.deepEqual(names(null), ["suelto.mp4"]);
+});

@@ -70,8 +70,8 @@
 <style>
   p { margin: 0 0 12px; font-size: 13px; color: var(--muted); line-height: 1.5; }
   .error { color: var(--danger-text); }
-  ul { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  li { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--pane); border: 1px solid var(--border); border-radius: 9px; }
+  ul { list-style: none; margin: 0 0 10px; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--border); }
   label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-size: 13px; cursor: pointer; }
   label span { overflow-wrap: anywhere; }
   small { display: block; color: var(--muted); font-size: 12px; }

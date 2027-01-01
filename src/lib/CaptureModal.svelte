@@ -113,7 +113,7 @@
   dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); box-sizing: border-box; background: var(--side); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; box-shadow: 0 12px 40px var(--shadow); }
   dialog::backdrop { background: var(--backdrop); }
   h3 { margin: 0 0 10px; font-size: 15px; color: var(--strong); }
-  input, textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; background: var(--pane); border: 1px solid var(--border); border-radius: 7px; color: var(--strong); padding: 6px 10px; font: inherit; font-size: 13px; }
+  input, textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; background: var(--pane); border: 1px solid var(--field-border); border-radius: 7px; color: var(--strong); padding: 6px 10px; font: inherit; font-size: 13px; }
   textarea { resize: vertical; line-height: 1.5; }
   input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   p { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }

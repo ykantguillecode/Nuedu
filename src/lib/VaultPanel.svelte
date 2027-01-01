@@ -110,7 +110,8 @@
 </div>
 
 <style>
-  .searchbox { display: flex; align-items: center; gap: 6px; margin: 0 10px 10px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); }
+  .searchbox { display: flex; align-items: center; gap: 6px; margin: 0 10px 10px; padding: 0 8px; border: 1px solid var(--field-border); border-radius: 6px; color: var(--muted); }
+  .searchbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .searchbox input { min-width: 0; flex: 1; padding: 7px 2px; border: 0; outline: 0; color: var(--text); background: transparent; font: inherit; font-size: 12px; }
   .tag-list { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 10px 10px; }
   .tag { border: 1px solid var(--border); border-radius: 12px; padding: 3px 8px; color: var(--text); background: transparent; cursor: pointer; font: inherit; font-size: 12px; }

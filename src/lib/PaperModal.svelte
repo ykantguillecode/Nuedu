@@ -158,7 +158,7 @@
   h3 { margin: 0 0 10px; font-size: 15px; color: var(--strong); }
   h4 { margin: 0 0 4px; font-size: 14px; line-height: 1.4; color: var(--strong); }
   form { display: flex; gap: 8px; }
-  input { flex: 1; min-width: 0; background: var(--pane); border: 1px solid var(--border); border-radius: 7px; color: var(--strong); padding: 6px 10px; font: inherit; font-size: 13px; }
+  input { flex: 1; min-width: 0; background: var(--pane); border: 1px solid var(--field-border); border-radius: 7px; color: var(--strong); padding: 6px 10px; font: inherit; font-size: 13px; }
   input:focus { outline: none; border-color: var(--accent); }
   p { margin: 10px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
   .error { color: var(--danger); }

@@ -27,7 +27,26 @@
   }
 
   function scrollDir(dir: number) {
-    strip?.scrollBy({ left: dir * 220, behavior: "smooth" });
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    strip?.scrollBy({ left: dir * 220, behavior: still ? "auto" : "smooth" });
+  }
+
+  function tabkeys(e: KeyboardEvent, i: number) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target !== e.currentTarget) return;
+    const n = ws.tabs.length;
+    const to = { ArrowLeft: (i - 1 + n) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
+    if (to !== undefined) {
+      ws.activeId = ws.tabs[to].id;
+      strip?.querySelectorAll<HTMLElement>(".tab")[to]?.focus();
+    } else if (e.key === "Enter" || e.key === " ") ws.activeId = ws.tabs[i].id;
+    else if (e.key === "Delete") void ws.close(ws.tabs[i].id).then(() => strip?.querySelector<HTMLElement>(".tab.active")?.focus());
+    else return;
+    e.preventDefault();
+  }
+
+  function reveal() {
+    strip?.querySelector<HTMLElement>(".tab.active")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    update();
   }
 
   function down(e: PointerEvent, id: number) {
@@ -121,7 +140,8 @@
 
   $effect(() => {
     if (!strip) return;
-    const ro = new ResizeObserver(update);
+    // La barra de formato aparece después y estrecha la tira: la activa no debe quedar cortada.
+    const ro = new ResizeObserver(reveal);
     ro.observe(strip);
     const mo = new MutationObserver(update);
     mo.observe(strip, { childList: true });
@@ -136,11 +156,7 @@
   $effect(() => {
     const id = ws.activeId;
     if (!strip || id === null) return;
-    queueMicrotask(() => {
-      strip?.querySelector<HTMLElement>(".tab.active")
-        ?.scrollIntoView({ inline: "nearest", block: "nearest" });
-      update();
-    });
+    queueMicrotask(reveal);
   });
 </script>
 
@@ -158,7 +174,8 @@
         class:active={tab.id === ws.activeId}
         class:dragging={tab.id === dragId}
         role="tab"
-        tabindex="0"
+        tabindex={tab.id === ws.activeId ? 0 : -1}
+        aria-label={tab.name}
         aria-selected={tab.id === ws.activeId}
         use:contextmenu={() => tabMenu(tab)}
         onpointerdown={(e) => down(e, tab.id)}
@@ -166,12 +183,12 @@
         onpointerup={up}
         onpointercancel={() => finish(false)}
         onclick={() => { if (!suppressClick) ws.activeId = tab.id; }}
-        onkeydown={(e) => { if (e.key === "Enter") ws.activeId = tab.id; }}
+        onkeydown={(e) => tabkeys(e, i)}
         onauxclick={(e) => { if (e.button === 1) ws.close(tab.id); }}
       >
         {#if ws.iconOf(tab)}<span class="ico">{ws.iconOf(tab)}</span>{:else if tab.kind !== "note"}<Icon name={KIND_ICON[tab.kind]} size={14} />{/if}
         <span class="label">{tab.name}</span>
-        <button class="x" title={t("Cerrar (Ctrl+W)")} aria-label={t("Cerrar {nombre}", { nombre: tab.name })} onclick={(e) => { e.stopPropagation(); ws.close(tab.id); }}>
+        <button class="x" tabindex="-1" title={t("Cerrar (Ctrl+W)")} aria-label={t("Cerrar {nombre}", { nombre: tab.name })} onclick={(e) => { e.stopPropagation(); ws.close(tab.id); }}>
           <Icon name={tab.dirty ? "dot" : "x"} size={13} />
         </button>
       </div>
@@ -196,7 +213,7 @@
   .tab.dragging { opacity: .5; }
   .tab.before { box-shadow: inset 2px 0 0 var(--accent); }
   .tab.after { box-shadow: inset -2px 0 0 var(--accent); }
-  .x { display: grid; place-items: center; padding: 0; background: none; border: 0; color: inherit; width: 18px; height: 18px; border-radius: 4px; cursor: pointer; }
+  .x { display: grid; place-items: center; padding: 0; background: none; border: 0; color: inherit; width: 24px; height: 24px; border-radius: 4px; cursor: pointer; }
   .x:hover { background: var(--raised-hover); }
 
   .arrow { flex: none; width: 24px; display: grid; place-items: center; padding: 0; background: transparent; border: 0; color: var(--muted); cursor: pointer; }

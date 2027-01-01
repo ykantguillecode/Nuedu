@@ -1,6 +1,6 @@
 <script lang="ts" module>
   // Trazos 24x24; sin dependencia de iconos.
-  const PATHS = {
+  export const PATHS = {
     sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4",
     moon: "M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z",
     monitor: "M4 5h16v11H4zM9 20h6M12 16v4",
@@ -16,6 +16,8 @@
     settings: "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4",
     plus: "M12 5v14M5 12h14",
     minus: "M5 12h14",
+    maximize: "M5 5h14v14H5z",
+    restore: "M5 9h10v10H5zM9 9V5h10v10h-4",
     x: "M6 6l12 12M18 6 6 18",
     dot: "M12 8.5a3.5 3.5 0 1 0 .01 0zM12 10.5v3M10.5 12h3",
     right: "m9 6 6 6-6 6",

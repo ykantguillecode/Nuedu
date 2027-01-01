@@ -22,9 +22,11 @@ Versión 1.0.0-alpha.5 · GPL-3.0-or-later
 
 **Asignaturas y parciales.** Vista de asignaturas con su ficha (profesor, créditos, cuatrimestre, descripción) y sus parciales con fecha. La asignatura de una nota sale de su frontmatter y, si falta, de su carpeta. Renombrar una asignatura guarda el nombre anterior como alias y no reescribe las notas.
 
-**Asistente de configuración.** Se abre si la bóveda no tiene `.nuedu/config.json` y se puede reabrir desde Ajustes. Seis pasos: estudios (Universidad, Instituto o Por libre), asignaturas detectadas, escritura (Inter Display o serif, tamaño y ancho), funciones, integración con el sistema y plugins. Desactivar una función oculta su botón, atajo y menú; no borra datos.
+**Asistente de configuración.** Se abre si la bóveda no tiene `.nuedu/config.json`. Cuatro pasos: estudios (Universidad, Instituto o Por libre), asignaturas detectadas, escritura (Inter Display o serif, tamaño y ancho) y funciones. Después todo se cambia en Ajustes (Archivo > Ajustes o Ctrl+,), donde están también la integración con el sistema, los plugins y los atajos; cada cambio se aplica al momento. Desactivar una función oculta su botón, atajo y menú; no borra datos.
 
-**Apariencia e idioma.** Tema claro, oscuro o el del sistema (por defecto, y cambia en vivo). Interfaz en español de España o en inglés; por defecto, español si el sistema está en español e inglés en los demás casos. Se eligen en Ajustes (o en el primer paso del asistente), se aplican sin reiniciar y son preferencias de la aplicación, no de la bóveda. Los datos (claves del frontmatter, bloques `grafica`, `.nuedu`) no se traducen. El PDF y el HTML exportados son siempre claros y usan el idioma elegido.
+**Ventana y menús.** Barra de título propia con los menús Archivo, Edición, Insertar, Formato, Estudio, Ver y Ayuda (F10 o Alt). En macOS se mantienen los botones nativos.
+
+**Apariencia e idioma.** Tema claro, oscuro o el del sistema (por defecto, y cambia en vivo). Interfaz en español de España o en inglés; por defecto, español si el sistema está en español e inglés en los demás casos. Se eligen en Ajustes > General, en el menú Ver o en el primer paso del asistente, se aplican sin reiniciar y son preferencias de la aplicación, no de la bóveda. Los datos (claves del frontmatter, bloques `grafica`, `.nuedu`) no se traducen. El PDF y el HTML exportados son siempre claros y usan el idioma elegido.
 
 **Editor.**
 - Vista previa en línea: los marcadores se ocultan fuera de la línea del cursor.
@@ -100,7 +102,7 @@ Nuedu no sincroniza ni envía telemetría. «Guardar artículo» consulta doi.or
 
 ## Integración con el sistema
 
-Desde **Ajustes > Integración** se instalan, sin administrador y de forma reversible, los menús y asociaciones de tu plataforma: lanzador y enlaces `nuedu://`, menús de Dolphin, Nautilus y Nemo, y el buscador de KRunner en Linux; menú del Explorador en Windows; atajo global en Windows y macOS.
+Desde **Ajustes > Integración** se instalan, sin administrador y de forma reversible, los menús y asociaciones de tu plataforma: lanzador y enlaces `nuedu://`, menús de Dolphin, Nautilus y Nemo, y el buscador de KRunner en Linux; menú del Explorador en Windows; atajo global en Windows y macOS. El nombre del guion de Nautilus y de la entrada del Explorador es siempre «Guardar en Nuedu», aunque la app esté en inglés: cambiarlo con el idioma dejaría huérfano el ya instalado.
 
 Búsqueda desde el sistema (a partir de 3 letras, hasta 8 resultados, en la última bóveda abierta):
 
@@ -122,6 +124,9 @@ nuedu --sin-plugins           arranca con los plugins desactivados
 
 | Acción | Atajo |
 |---|---|
+| Menús | F10 o Alt |
+| Nueva nota / ajustes | Ctrl+N / Ctrl+, |
+| Buscar en la bóveda | Ctrl+Mayús+F |
 | Guardar / cerrar pestaña | Ctrl+S / Ctrl+W |
 | Abrir carpeta | Ctrl+O |
 | Barra lateral | Ctrl+\\ |

@@ -5,10 +5,11 @@
   import { guardarSeleccion } from "../features/escritorio";
   import { t, tError } from "../i18n.svelte";
   import Icon from "../Icon.svelte";
+  import { viewerFocus } from "../actions";
   import { contextmenu } from "../menu";
   import { ws } from "../workspace.svelte";
 
-  let { path, actions }: { path: string; actions: Snippet } = $props();
+  let { path, actions, fallback }: { path: string; actions: Snippet; fallback: Snippet } = $props();
 
   let pages = $state.raw<[number, number][] | null>(null);
   let error = $state("");
@@ -127,9 +128,11 @@
   async function setZoom(next: number | "fit") {
     if (!stage) return;
     const where = stage.scrollTop / Math.max(1, stage.scrollHeight);
+    const center = (stage.scrollLeft + stage.clientWidth / 2) / Math.max(1, stage.scrollWidth);
     zoom = next === "fit" ? next : Math.min(8, Math.max(0.2, next));
     await tick();
     stage.scrollTop = where * stage.scrollHeight;
+    stage.scrollLeft = center * stage.scrollWidth - stage.clientWidth / 2;
   }
 
   const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -196,12 +199,12 @@
     void setZoom(scale * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
   }
 
-  const focus = (node: HTMLElement) => node.focus({ preventScroll: true });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="viewer" {onkeydown}>
   <div class="vbar">
+    {#if pages && !error}
     <button class="icon-btn" title={t("Página anterior")} aria-label={t("Página anterior")} disabled={current === 0} onclick={() => go(current - 1)}><Icon name="left" size={16} /></button>
     <input class="num" type="number" min="1" max={pages?.length ?? 1} value={current + 1} aria-label={t("Número de página")} onchange={(e) => go(e.currentTarget.valueAsNumber - 1)} />
     <span>/ {pages?.length ?? "…"}</span>
@@ -221,19 +224,28 @@
       oninput={() => { if (!query) { searched = wanted = ""; matches = []; } }}
       onkeydown={(e) => {
         if (e.key === "Enter") void search(e.shiftKey ? -1 : 1);
-        else if (e.key === "Escape") stage?.focus();
+        else if (e.key === "Escape") {
+          // Sin esto el campo se vacía solo y queda el «1 de 1».
+          e.preventDefault();
+          query = searched = wanted = "";
+          matches = [];
+          stage?.focus();
+        }
       }}
     />
     <span role="status">{query && plain(query.trim()) === searched ? (matches.length ? t("{n} de {total}", { n: at + 1, total: matches.length }) : t("Sin resultados")) : ""}</span>
     <button class="icon-btn" title={t("Coincidencia anterior")} aria-label={t("Coincidencia anterior")} disabled={!query} onclick={() => search(-1)}><Icon name="left" size={16} /></button>
     <button class="icon-btn" title={t("Coincidencia siguiente")} aria-label={t("Coincidencia siguiente")} disabled={!query} onclick={() => search(1)}><Icon name="right" size={16} /></button>
+    {:else}
+    <span class="grow"></span>
+    {/if}
     {@render actions()}
   </div>
 
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="stage" role="region" aria-label={t("Documento PDF")} tabindex="0" bind:this={stage} bind:clientWidth={boxWidth} {onscroll} {onwheel} use:contextmenu={menu} use:focus>
+  <div class="stage" role="region" aria-label={t("Documento PDF")} tabindex="0" bind:this={stage} bind:clientWidth={boxWidth} {onscroll} {onwheel} use:contextmenu={menu} use:viewerFocus>
     {#if error}
-      <p class="notice">{error}</p>
+      <div class="notice"><p>{error}</p>{@render fallback()}</div>
     {:else if !pages}
       <p class="notice">{t("Cargando…")}</p>
     {:else}

@@ -112,7 +112,7 @@ export const tabs = {
       if (conflict) await this.refresh().catch(() => {});
       return true;
     } catch (e) {
-      this.status = t("No se pudo guardar «{nombre}»: {error}", { nombre: tab.name, error: tError(e) });
+      this.fail(t("No se pudo guardar «{nombre}»: {error}", { nombre: tab.name, error: tError(e) }));
       // Reintento, salvo que ya haya otro guardado programado (o se cerrase la pestaña).
       if (this.byId(id) && !this.saveTimers.has(id)) this.saveTimers.set(id, setTimeout(() => this.saveNow(id), 5000));
       return false;

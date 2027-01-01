@@ -14,6 +14,8 @@ import { repaint } from "./external";
 import { t, tError } from "./i18n.svelte";
 import { isDark } from "./theme.svelte";
 import { look } from "./look";
+import { PATHS } from "./Icon.svelte";
+import { ICONS, kindOf } from "./fileKinds";
 
 type Block = { from: number; to: number; deco: Decoration; byLine: boolean };
 
@@ -21,9 +23,45 @@ type Block = { from: number; to: number; deco: Decoration; byLine: boolean };
 function revealOnClick(view: EditorView, dom: HTMLElement, offset = 0) {
   dom.addEventListener("mousedown", (e) => {
     e.preventDefault();
+    if (e.button !== 0) return; // el menú contextual necesita que el bloque siga ahí
     view.dispatch({ selection: { anchor: view.posAtDOM(dom) + offset }, scrollIntoView: true });
     view.focus();
   });
+}
+
+/** Última imagen pulsada: el primer clic de un doble clic ya la cambió por su Markdown. */
+let pressed: { src: string; x: number; y: number; at: number } | null = null;
+
+/** Segundo clic del doble: al visor la imagen del primero, caiga donde caiga (el texto u otra imagen). */
+function openPressed(e: MouseEvent, view: EditorView) {
+  if (e.button !== 0 || e.detail !== 2 || !pressed || e.timeStamp - pressed.at > 600 || Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 8) return false;
+  e.preventDefault();
+  view.state.facet(editorEnv).open(pressed.src);
+  pressed = null;
+  return true;
+}
+const openOnDoubleClick = EditorView.domEventHandlers({ mousedown: openPressed });
+
+/** PDF, vídeo, audio… enlazado como imagen: un botón que lo abre. */
+class FileWidget extends WidgetType {
+  readonly look = look();
+  constructor(readonly src: string, readonly alt: string) { super(); }
+  eq(o: FileWidget) { return o.look === this.look && o.src === this.src && o.alt === this.alt; }
+  toDOM(view: EditorView) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn cm-file";
+    const name = this.src.split(/[?#]/)[0].split("/").pop()!;
+    let label = name;
+    try { label = decodeURIComponent(name); } catch { /* se queda como está */ }
+    const path = PATHS[ICONS[kindOf(label)]];
+    button.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="${path}"/></svg>`;
+    button.append(this.alt || label);
+    button.addEventListener("mousedown", (e) => e.preventDefault());
+    button.addEventListener("click", () => view.state.facet(editorEnv).open(this.src));
+    return button;
+  }
+  ignoreEvent() { return true; }
 }
 
 class ImageWidget extends WidgetType {
@@ -33,10 +71,24 @@ class ImageWidget extends WidgetType {
   toDOM(view: EditorView) {
     const wrap = document.createElement("span");
     wrap.className = "cm-img";
+    wrap.dataset.src = this.src;
+    wrap.addEventListener("mousedown", (e) => {
+      if (e.button !== 0) return;
+      if (openPressed(e, view)) e.stopImmediatePropagation();
+      else if (e.ctrlKey || e.metaKey) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        view.state.facet(editorEnv).open(this.src);
+      } else pressed = { src: this.src, x: e.clientX, y: e.clientY, at: e.timeStamp };
+    });
     const img = document.createElement("img");
     img.alt = this.alt;
     if (this.width) img.width = this.width;
-    img.onload = () => view.requestMeasure();
+    img.onload = () => {
+      // Un SVG sin tamaño propio se queda en 0.
+      if (img.isConnected && !img.clientWidth) img.width = 480;
+      view.requestMeasure();
+    };
     img.onerror = () => {
       wrap.classList.add("cm-img-error");
       wrap.textContent = t("No se puede mostrar la imagen: {src}", { src: this.src });
@@ -47,7 +99,8 @@ class ImageWidget extends WidgetType {
     revealOnClick(view, wrap);
     return wrap;
   }
-  ignoreEvent() { return true; }
+  // El menú contextual sí llega al editor: ofrece «Abrir en el visor».
+  ignoreEvent(e: Event) { return e.type !== "contextmenu"; }
 }
 
 class ChartWidget extends WidgetType {
@@ -118,7 +171,10 @@ function scan(state: EditorState, budget: number): Block[] {
         const alt = text.slice(2, text.indexOf("]"));
         const size = /^(.*)\|(\d+)$/.exec(alt);
         const src = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "");
-        const widget = new ImageWidget(src, size ? size[1] : alt, size ? Number(size[2]) : 0, note);
+        const local = !/^[a-z][a-z0-9+.-]+:/i.test(src);
+        const widget = local && kindOf(src.split(/[?#]/)[0]) !== "image"
+          ? new FileWidget(src, alt)
+          : new ImageWidget(src, size ? size[1] : alt, size ? Number(size[2]) : 0, note);
         out.push({ from: node.from, to: node.to, deco: Decoration.replace({ widget }), byLine: true });
         return false;
       }
@@ -206,6 +262,7 @@ export function blocks(report: (message: string) => void) {
   return [
     field,
     tableTheme,
+    openOnDoubleClick,
     EditorView.domEventHandlers({
       // Soltar archivos del sistema lo gestiona Tauri (no llega como evento DOM)
       paste(event, view) {

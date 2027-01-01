@@ -3,6 +3,7 @@ import { api, type Node, type Parcial, type Subject } from "../api";
 import { readProps } from "../frontmatter";
 import { HOME, same, sanitizeName } from "./util";
 import { t, tError } from "../i18n.svelte";
+import { isNote } from "../fileKinds";
 import type { Workspace } from "../workspace.svelte";
 
 export const subjects = {
@@ -42,6 +43,12 @@ export const subjects = {
   /** Notas de una asignatura; con `parcial` null, las que no tienen ninguno. */
   notesOf(this: Workspace, subjectId: string, parcial?: string | null): Node[] {
     return this.notes.filter((n) => n.subject === subjectId && (parcial === undefined || n.parcial === parcial));
+  },
+
+  /** Archivos que no son notas (PDF, imágenes, medios…) de una asignatura; null = de ninguna. */
+  filesOf(this: Workspace, subjectId: string | null, parcial?: string | null): Node[] {
+    return [...this.nodesByPath.values()].filter((n) => !n.is_dir && !isNote(n.name)
+      && (n.subject ?? null) === subjectId && (parcial === undefined || (n.parcial ?? null) === parcial));
   },
 
   async saveSubjects(this: Workspace, subjects: Subject[]): Promise<boolean> {

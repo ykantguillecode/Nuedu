@@ -18,6 +18,9 @@ export type MenuItem = {
   separator?: boolean;
   danger?: boolean;
   disabled?: boolean;
+  /** Con valor, el elemento es una casilla (o, con `radio`, una opción). */
+  checked?: boolean;
+  radio?: boolean;
   action?: () => void | Promise<void>;
 };
 
@@ -155,6 +158,59 @@ export function tabMenu(tab: Tab): MenuItem[] {
 }
 
 // ---------- editor ----------
+
+const MAPA = ["```grafica", "tipo: barras", "titulo: {titulo}", "x: A, B, C", "{serie}: 3, 5, 4", "```"];
+
+/** Gráfica de ejemplo en líneas propias, con el formato que lee `chart.ts`. */
+function grafica(view: EditorView) {
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const filled = line.text.trim() !== "";
+  const body = MAPA.join("\n").replace("{titulo}", t("Ejemplo")).replace("{serie}", t("Serie"));
+  const insert = `${filled ? "\n\n" : ""}${body}\n`;
+  const at = filled ? line.to : line.from;
+  view.dispatch({ changes: { from: at, insert }, selection: { anchor: at + insert.length }, scrollIntoView: true });
+  view.focus();
+}
+
+type Command = (view: EditorView) => unknown;
+
+/** Sin editor (`view` null) las órdenes salen desactivadas. */
+function on(view: EditorView | null) {
+  return (label: string, command: Command, hint?: string): MenuItem => ({ label, hint, disabled: !view, action: () => { command(view!); } });
+}
+
+export function formatItems(view: EditorView | null): MenuItem[] {
+  const item = on(view);
+  return [
+    item(t("Negrita"), bold, "Ctrl+B"),
+    item(t("Cursiva"), italic, "Ctrl+I"),
+    item(t("Tachado"), strikethrough, "Ctrl+Mayús+X"),
+    item(t("Código en línea"), inlineCode),
+    sep,
+    item(t("Título 1"), heading(1), "Ctrl+Alt+1"),
+    item(t("Título 2"), heading(2), "Ctrl+Alt+2"),
+    item(t("Título 3"), heading(3), "Ctrl+Alt+3"),
+    item(t("Lista con viñetas"), bulletList, "Ctrl+Mayús+8"),
+    item(t("Lista numerada"), numberedList, "Ctrl+Mayús+7"),
+    item(t("Lista de tareas"), taskList, "Ctrl+Mayús+9"),
+    item(t("Cita"), quote, "Ctrl+Mayús+."),
+  ];
+}
+
+export function insertItems(view: EditorView | null): MenuItem[] {
+  const item = on(view);
+  return [
+    item(t("Insertar enlace…"), link, "Ctrl+K"),
+    item(t("Insertar imagen…"), image, "Ctrl+Alt+I"),
+    item(t("Insertar tabla"), () => ws.insertTable()),
+    item(t("Fórmula en línea"), inlineMath, "Ctrl+Alt+M"),
+    item(t("Fórmula en bloque"), displayMath),
+    item(t("Bloque de código"), codeBlock, "Ctrl+Alt+C"),
+    item(t("Insertar emoji…"), () => ws.insertEmoji()),
+    item(t("Insertar gráfica"), grafica),
+  ];
+}
+
 export function editorMenu(view: EditorView): MenuItem[] {
   const sel = view.state.selection.main;
   const has = !sel.empty;
@@ -191,26 +247,9 @@ export function editorMenu(view: EditorView): MenuItem[] {
       },
     },
     sep,
-    { label: t("Negrita"), hint: "Ctrl+B", action: () => { bold(view); } },
-    { label: t("Cursiva"), hint: "Ctrl+I", action: () => { italic(view); } },
-    { label: t("Tachado"), hint: "Ctrl+Mayús+X", action: () => { strikethrough(view); } },
-    { label: t("Código en línea"), action: () => { inlineCode(view); } },
+    ...formatItems(view),
     sep,
-    { label: t("Título 1"), hint: "Ctrl+Alt+1", action: () => { heading(1)(view); } },
-    { label: t("Título 2"), hint: "Ctrl+Alt+2", action: () => { heading(2)(view); } },
-    { label: t("Título 3"), hint: "Ctrl+Alt+3", action: () => { heading(3)(view); } },
-    { label: t("Lista con viñetas"), hint: "Ctrl+Mayús+8", action: () => { bulletList(view); } },
-    { label: t("Lista numerada"), hint: "Ctrl+Mayús+7", action: () => { numberedList(view); } },
-    { label: t("Lista de tareas"), hint: "Ctrl+Mayús+9", action: () => { taskList(view); } },
-    { label: t("Cita"), action: () => { quote(view); } },
-    { label: t("Bloque de código"), hint: "Ctrl+Alt+C", action: () => { codeBlock(view); } },
-    sep,
-    { label: t("Insertar enlace…"), hint: "Ctrl+K", action: () => { link(view); } },
-    { label: t("Insertar imagen…"), action: () => { image(view); } },
-    { label: t("Fórmula en línea"), hint: "Ctrl+Alt+M", action: () => { inlineMath(view); } },
-    { label: t("Fórmula en bloque"), action: () => { displayMath(view); } },
-    { label: t("Insertar emoji…"), action: () => ws.insertEmoji() },
-    { label: t("Insertar tabla"), action: () => ws.insertTable() },
+    ...insertItems(view),
     ...pluginItems(),
   ];
 }
