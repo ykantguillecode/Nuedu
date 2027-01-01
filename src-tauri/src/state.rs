@@ -19,7 +19,6 @@ pub(crate) struct AppState {
     pub semantica: Mutex<Option<Motor>>,
     pub semantica_cancelar: AtomicBool,
     /// Cancela la descarga o la compilación en curso.
-    #[allow(dead_code)] // hasta que exista la compilación
     pub tex_cancelar: AtomicBool,
 }
 
