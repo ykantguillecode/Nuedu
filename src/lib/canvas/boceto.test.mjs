@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { aGrafica, ejes } from "./boceto.ts";
 import { formulasMalas } from "./formulas.ts";
 import { chartSvg } from "../chart.ts";
+import { setLang } from "../i18n.svelte.ts";
+
+setLang("es"); // la CI corre en inglés
 
 const trazo = (puntos) => ({ puntos: puntos.map(([x, y]) => [x, y, 0.5]), color: "#1a1a1a", grosor: 3, d: "" });
 // Ejes a mano: x de 100 a 500 (abajo, y=400), y de 400 a 100. Datos 0..10 en ambos.
