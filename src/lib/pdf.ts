@@ -1,5 +1,6 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFString, PDFHexString, StandardFonts, rgb } from "pdf-lib";
 import { loadImage, parseAlt, toBase64 } from "./exportHtml";
+import { embedKind } from "./fileKinds";
 import { splitFm } from "./frontmatter";
 import { texToPng } from "./mathPng";
 import { locale, t as tr } from "./i18n.svelte";
@@ -70,6 +71,7 @@ async function prepare(tokens: any[], notePath: string) {
   });
   for (const t of found) {
     if (t.type === "image") {
+      if (embedKind(t.href) !== "image") continue; // pdfBlocks lo deja como enlace
       t.img = await pdfImage(t.href, notePath, parseAlt(t.text).width);
     } else {
       try {

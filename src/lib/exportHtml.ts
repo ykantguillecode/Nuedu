@@ -2,6 +2,7 @@
 import katex from "katex";
 import { Marked, type Token } from "marked";
 import { chartSvg } from "./chart";
+import { embedKind, srcName } from "./fileKinds";
 import { splitFm } from "./frontmatter";
 import { imageUrl } from "./images";
 import { mathMarked } from "./mathPng";
@@ -42,6 +43,8 @@ const md = new Marked(mathMarked, {
   renderer: {
     image(token: any) {
       const { alt, width } = parseAlt(token.text);
+      // Vídeo, audio, PDF…: un enlace; ni <img> roto ni el fichero en base64
+      if (embedKind(token.href) !== "image") return `<a href="${esc(token.href)}">${esc(alt || srcName(token.href))}</a>`;
       // Sin data: (URL remota o fichero ilegible) se deja la referencia original
       const src = token.dataUrl ?? token.href;
       return `<img src="${esc(src)}" alt="${esc(alt)}"${width ? ` width="${width}"` : ""}>`;
@@ -95,7 +98,7 @@ export async function renderHtml(source: string, notePath: string): Promise<stri
   const tokens = md.lexer(body);
   const images: Promise<void>[] = [];
   md.walkTokens(tokens, (t: Token) => {
-    if (t.type === "image" && !/^(https?:)?\/\//i.test(t.href)) {
+    if (t.type === "image" && !/^(https?:)?\/\//i.test(t.href) && embedKind(t.href) === "image") {
       images.push(loadImage(t.href, notePath).then((url) => { (t as any).dataUrl = url; }));
     }
   });
