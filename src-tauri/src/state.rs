@@ -17,7 +17,6 @@ pub(crate) struct AppState {
     pub watcher: Mutex<Option<RecommendedWatcher>>,
     /// Se carga en la primera búsqueda.
     pub semantica: Mutex<Option<Motor>>,
-    #[allow(dead_code)] // hasta que exista la descarga del modelo
     pub semantica_cancelar: AtomicBool,
     /// Cancela la descarga o la compilación en curso.
     #[allow(dead_code)] // hasta que exista la compilación

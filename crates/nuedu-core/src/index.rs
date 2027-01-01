@@ -166,8 +166,28 @@ pub(crate) fn sin_acento(c: char) -> char {
     }
 }
 
-fn plegar(s: &str) -> String {
+/// Minúsculas y sin acentos, para comparar.
+pub fn plegar(s: &str) -> String {
     s.to_lowercase().chars().map(sin_acento).collect()
+}
+
+/// Notas visibles como (ruta, fecha, tamaño).
+pub fn notas(v: &Vault) -> Vec<(PathBuf, SystemTime, u64)> {
+    fn recorrer(dir: &Path, out: &mut Vec<(PathBuf, SystemTime, u64)>) {
+        // Una carpeta ilegible se salta.
+        for (_, path, is_dir, entry) in entries(dir).unwrap_or_default() {
+            if is_dir {
+                recorrer(&path, out);
+            } else if has_ext(&path, "md")
+                && let Ok(stat) = entry.metadata()
+            {
+                out.push((path, stat.modified().unwrap_or(SystemTime::UNIX_EPOCH), stat.len()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    recorrer(&v.root, &mut out);
+    out
 }
 
 /// Ignora mayúsculas y acentos; primero las coincidencias de título.

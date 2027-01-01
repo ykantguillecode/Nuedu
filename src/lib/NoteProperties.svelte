@@ -1,12 +1,15 @@
 <script lang="ts">
+  import { semantica } from "./api/semantica";
   import { ws } from "./workspace.svelte";
   import { readProps } from "./frontmatter";
   import Select from "./Select.svelte";
   import Icon from "./Icon.svelte";
   import { periodo } from "./menu";
-  import { t } from "./i18n.svelte";
+  import { t, tError } from "./i18n.svelte";
 
   let tagInput = $state("");
+  let sugerencias = $state<{ path: string; lista: string[]; error: string } | null>(null);
+  let calculando = $state(false);
 
   const tab = $derived(ws.active?.kind === "note" ? ws.active : null);
   const props = $derived(readProps(tab?.content ?? ""));
@@ -30,6 +33,26 @@
     if (!tag || props.etiquetas.includes(tag)) return;
     ws.setProperty("etiquetas", [...props.etiquetas, tag]);
   }
+  // Solo las de la nota a la vista y que aún no tenga.
+  const sugeridas = $derived(
+    sugerencias?.path === tab?.path ? (sugerencias?.lista ?? []).filter((x) => !props.etiquetas.includes(x)) : [],
+  );
+  async function sugerir() {
+    if (!tab) return;
+    const { path, content } = tab;
+    sugerencias = null;
+    calculando = true;
+    let lista: string[] = [], error = "";
+    try {
+      lista = await semantica.etiquetas(path, content);
+      if (!lista.length) error = t("No hay sugerencias para esta nota.");
+    } catch (e) {
+      error = tError(e);
+    }
+    calculando = false;
+    if (tab?.path === path && tab.content === content) sugerencias = { path, lista, error };
+  }
+  const addSugeridas = (tags: string[]) => ws.setProperty("etiquetas", [...props.etiquetas, ...tags]);
   const removeTag = (tag: string) => ws.setProperty("etiquetas", props.etiquetas.filter((x) => x !== tag));
 </script>
 
@@ -102,6 +125,16 @@
               onkeydown={(e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addTag(); } }}
             />
           </div>
+          <button class="addicon sugerir" disabled={calculando} onclick={sugerir}>{calculando ? t("Calculando…") : t("Sugerir etiquetas")}</button>
+          {#if sugeridas.length}
+            <div class="tags">
+              {#each sugeridas as tag (tag)}
+                <button class="tag sugerida" aria-label={t("Añadir etiqueta {tag}", { tag })} onclick={() => addSugeridas([tag])}>#{tag} +</button>
+              {/each}
+              <button class="addicon" onclick={() => addSugeridas(sugeridas)}>{t("Añadir todas")}</button>
+            </div>
+          {/if}
+          {#if sugerencias?.error && sugerencias.path === tab.path}<span class="k" role="status">{sugerencias.error}</span>{/if}
         </div>
       {/if}
     </div>
@@ -129,5 +162,8 @@
   .tag { display: inline-flex; align-items: center; gap: 4px; background: var(--raised); border-radius: 10px; padding: 1px 4px 1px 9px; font-size: 12px; }
   .tag button { display: grid; place-items: center; width: 24px; height: 24px; background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0; }
   .tag button:hover { color: var(--strong); }
+  .sugerir { align-self: flex-start; }
+  .sugerida { min-height: 24px; padding: 1px 9px; border: 1px dashed var(--field-border); color: var(--text); cursor: pointer; }
+  .sugerida:hover { border-color: var(--accent); }
   .taginput { flex: 1; min-width: 80px; }
 </style>
