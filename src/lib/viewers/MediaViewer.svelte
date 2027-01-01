@@ -4,15 +4,20 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { archivos } from "../api/archivos";
   import { insertarMarca, salto } from "../features/archivos";
+  import { clock } from "../fileKinds";
   import { t, tError } from "../i18n.svelte";
+  import { ws } from "../workspace.svelte";
   import Icon from "../Icon.svelte";
+  import { viewerFocus } from "../actions";
 
-  let { path, name, video, actions }: { path: string; name: string; video: boolean; actions: Snippet } = $props();
+  let { path, name, video, actions, fallback }: { path: string; name: string; video: boolean; actions: Snippet; fallback: Snippet } = $props();
 
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
   let src = $state("");
   let error = $state("");
   let speed = $state(1);
+  let time = $state(0);
+  let duration = $state(0);
   let player = $state<HTMLMediaElement>();
   const start = untrack(() => salto(path));
 
@@ -30,6 +35,8 @@
   }
 
   const mark = () => player && insertarMarca(path, player.currentTime);
+  // Sin una nota abierta no hay dónde escribir la marca.
+  const noNote = $derived(ws.lastNoteId === null || !ws.byId(ws.lastNoteId));
   const fail = () => (error = t("Este archivo no se puede reproducir aquí."));
 
   function onkeydown(e: KeyboardEvent) {
@@ -49,7 +56,6 @@
     e.preventDefault();
   }
 
-  const focus = (node: HTMLElement) => node.focus({ preventScroll: true });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -61,14 +67,14 @@
       {/each}
     </div>
     <span class="grow"></span>
-    <button class="btn" title="{t("Insertar marca de tiempo")} (T)" disabled={!src || !!error} onclick={mark}><Icon name="note" size={14} />{t("Insertar marca de tiempo")}</button>
+    <button class="btn" title={noNote ? t("Abre una nota antes de insertar la marca de tiempo") : `${t("Insertar marca de tiempo")} (T)`} disabled={!src || !!error || noNote} onclick={mark}><Icon name="note" size={14} />{t("Insertar marca de tiempo")}</button>
     {@render actions()}
   </div>
 
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="stage" role="region" aria-label={t("Reproductor")} tabindex="0" use:focus>
+  <div class="stage" role="region" aria-label={t("Reproductor")} tabindex="0" use:viewerFocus>
     {#if error}
-      <p class="notice">{error}</p>
+      <div class="notice"><p>{error}</p>{@render fallback()}</div>
     {:else if !src}
       <p class="notice">{t("Cargando…")}</p>
     {:else if video}
@@ -78,7 +84,9 @@
       <div class="audio">
         <Icon name="file" size={44} />
         <p>{name}</p>
-        <audio bind:this={player} {src} controls preload="metadata" {onloadedmetadata} onerror={fail}></audio>
+        <audio bind:this={player} {src} controls preload="metadata" {onloadedmetadata} onerror={fail} ontimeupdate={(e) => (time = e.currentTarget.currentTime)} ondurationchange={(e) => (duration = e.currentTarget.duration)}></audio>
+        <!-- Los tiempos del reproductor nativo apenas se leen. -->
+        <div class="time">{clock(time)} / {clock(duration || 0)}</div>
       </div>
     {/if}
   </div>
@@ -92,4 +100,5 @@
   .audio { margin: auto; width: min(520px, 100%); text-align: center; color: var(--muted); }
   .audio p { color: var(--strong); font-size: 14px; overflow-wrap: anywhere; }
   audio { width: 100%; }
+  .time { margin-top: 6px; font-size: 13px; color: var(--text); font-variant-numeric: tabular-nums; }
 </style>

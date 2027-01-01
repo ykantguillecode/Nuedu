@@ -1,4 +1,19 @@
 {
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Nuedu",
+        "width": 1200,
+        "height": 800,
+        "minWidth": 520,
+        "minHeight": 380,
+        "decorations": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true
+      }
+    ]
+  },
   "bundle": {
     "resources": ["libs/libpdfium.dylib"],
     "fileAssociations": [{ "ext": ["md"], "mimeType": "text/markdown", "role": "Editor", "rank": "Alternate" }],

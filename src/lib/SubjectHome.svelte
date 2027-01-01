@@ -3,6 +3,8 @@
   import Select from "./Select.svelte";
   import Icon from "./Icon.svelte";
   import { periodo } from "./menu";
+  import { examinar, repasar } from "./features/estudio";
+  import { ICONS, kindOf } from "./fileKinds";
   import { countdown, daysLeft } from "./exams";
   import { locale, t } from "./i18n.svelte";
   import type { Parcial, Subject } from "./api";
@@ -14,6 +16,7 @@
   const term = $derived(periodo());
   const notes = $derived(ws.notesOf(id));
   const loose = $derived(ws.notesOf(id, null));
+  const material = $derived(ws.filesOf(id));
   const recent = $derived([...notes].sort((a, b) => b.modified - a.modified).slice(0, 6));
 
   const fields = $derived([
@@ -80,6 +83,10 @@
       </div>
       <div class="actions">
         <button class="btn primary" onclick={() => ws.newSubjectNote(id)}><Icon name="note" size={15} />{t("Nota")}</button>
+        {#if ws.has("repaso")}
+          <button class="btn" onclick={() => repasar({ tipo: "asignatura", id }, s.nombre)}><Icon name="star" size={15} />{t("Repasar")}</button>
+          <button class="btn" onclick={() => examinar({ tipo: "asignatura", id }, s.nombre)}><Icon name="tasks" size={15} />{t("Simular examen")}</button>
+        {/if}
         <button class="btn" onclick={add}><Icon name="plus" size={15} />{term.uno}</button>
         <button class="icon-btn" title={t("Renombrar asignatura")} aria-label={t("Renombrar asignatura")} onclick={rename}><Icon name="edit" /></button>
         <button class="icon-btn" title={t("Quitar asignatura")} aria-label={t("Quitar asignatura")} onclick={remove}><Icon name="trash" /></button>
@@ -104,7 +111,10 @@
             <span class="cd">{countdown(p.fecha, t)}</span>
           </div>
           {@render list(own)}
-          <button class="btn add" onclick={() => ws.newSubjectNote(id, p.id)}><Icon name="note" size={15} />{t("Nueva nota")}</button>
+          <div class="add">
+            <button class="btn" onclick={() => ws.newSubjectNote(id, p.id)}><Icon name="note" size={15} />{t("Nueva nota")}</button>
+            {#if ws.has("repaso")}<button class="btn" onclick={() => repasar({ tipo: "parcial", asignatura: id, id: p.id }, `${s.nombre} · ${p.nombre}`)}><Icon name="star" size={15} />{t("Repasar")}</button>{/if}
+          </div>
         </section>
       {/each}
     </div>
@@ -121,6 +131,15 @@
               </span>
             {/if}
           </li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if material.length}
+      <h2>{t("Material")}</h2>
+      <ul>
+        {#each material as n (n.path)}
+          <li><button class="link file" onclick={() => ws.open(n.path)}><Icon name={ICONS[kindOf(n.name)]} size={14} />{n.name}</button></li>
         {/each}
       </ul>
     {/if}
@@ -171,7 +190,7 @@
   .info { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
   label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .wide { grid-column: 1 / -1; }
-  input, textarea { min-width: 0; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 6px 8px; font-size: 13px; }
+  input, textarea { min-width: 0; background: var(--pane); border: 1px solid var(--field-border); border-radius: 6px; color: var(--text); padding: 6px 8px; font-size: 13px; }
   input[type="color"] { padding: 2px; height: 32px; width: 60px; }
   textarea { resize: vertical; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; }
@@ -179,10 +198,11 @@
   .parcial.drop { outline: 2px dashed var(--subj); outline-offset: -2px; }
   .ph { display: flex; align-items: center; gap: 2px; }
   .when { display: flex; align-items: center; gap: 10px; }
-  .add { margin-top: auto; align-self: flex-start; }
+  .add { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; }
   ul { list-style: none; margin: 0; padding: 0; }
   li { display: flex; gap: 12px; align-items: center; min-height: 26px; }
   .link { background: none; border: 0; padding: 2px 0; font-size: 13px; text-align: left; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+  .file { display: flex; align-items: center; gap: 6px; }
   .link:hover { color: var(--strong); text-decoration: underline; }
   .assign { width: 180px; }
 </style>

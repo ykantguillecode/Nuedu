@@ -307,6 +307,22 @@ fn watch_vault(app: AppHandle, s: St) -> Result<(), String> {
     Ok(())
 }
 
+/// WebKitGTK puede abortar su proceso web (visto con un lector de pantalla) y dejar la ventana
+/// congelada: se recarga, como mucho una vez cada 10 s para no entrar en bucle.
+#[cfg(target_os = "linux")]
+fn recargar_si_muere(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use webkit2gtk::WebViewExt as _;
+    window.with_webview(|w| {
+        let ultima = std::cell::Cell::new(None::<Instant>);
+        w.inner().connect_web_process_terminated(move |view, _| {
+            if ultima.get().is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+                ultima.set(Some(Instant::now()));
+                view.reload();
+            }
+        });
+    })
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -320,6 +336,15 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
+        .setup(|app| {
+            #[cfg(target_os = "linux")]
+            if let Some(w) = app.get_webview_window("main") {
+                recargar_si_muere(&w)?;
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = app;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             set_vault, vault_tree, search_vault, read_note, write_note, save_note, create_dir, create_note,
             meta_read, meta_write, last_vault_get, last_vault_set, watch_vault, rename_entry, delete_entry,

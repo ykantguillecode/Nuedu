@@ -1,3 +1,4 @@
+import { tick } from "svelte";
 import type { Node } from "../api";
 import { splitFm } from "../frontmatter";
 import type { Tab } from "../workspace.svelte";
@@ -81,3 +82,10 @@ export function findNode(nodes: Node[], path: string): Node | null {
 }
 export const collectNotes = (n: Node): Node[] => (n.is_dir ? n.children.flatMap(collectNotes) : [n]);
 export const countNotes = (n: Node) => collectNotes(n).length;
+
+/** Confirma lo que se esté editando (celda de tabla, campo de ficha) disparando su blur/change. */
+export async function commitEdits() {
+  (document.activeElement as HTMLElement | null)?.blur();
+  await tick();
+  await new Promise((r) => setTimeout(r));
+}

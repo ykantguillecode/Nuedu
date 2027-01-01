@@ -4,8 +4,9 @@
   import { convertFileSrc } from "@tauri-apps/api/core";
   import { t } from "../i18n.svelte";
   import Icon from "../Icon.svelte";
+  import { viewerFocus } from "../actions";
 
-  let { path, name, version, actions }: { path: string; name: string; version: number; actions: Snippet } = $props();
+  let { path, name, version, actions, fallback }: { path: string; name: string; version: number; actions: Snippet; fallback: Snippet } = $props();
 
   let natural = $state<[number, number] | null>(null);
   let failed = $state(false);
@@ -56,7 +57,6 @@
   }
 
   const release = () => (from = null);
-  const focus = (node: HTMLElement) => node.focus({ preventScroll: true });
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -87,10 +87,10 @@
     onpointerup={release}
     onpointercancel={release}
     ondblclick={() => (zoom = zoom === 1 ? "fit" : 1)}
-    use:focus
+    use:viewerFocus
   >
     {#if failed}
-      <p class="notice">{t("No se pudo cargar la imagen")}</p>
+      <div class="notice"><p>{t("No se pudo cargar la imagen")}</p>{@render fallback()}</div>
     {:else}
       <img src="{convertFileSrc(path)}?v={version}" alt={name} draggable="false" style:width={natural ? `${natural[0] * scale}px` : undefined} {onload} onerror={() => (failed = true)} />
     {/if}

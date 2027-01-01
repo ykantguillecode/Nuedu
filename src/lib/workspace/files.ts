@@ -122,7 +122,7 @@ export const files = {
     });
   },
 
-  async newDir(this: Workspace, parent: Node) {
+  async newDir(this: Workspace, parent: { path: string; name: string }) {
     const name = await this.ask(t("Nueva carpeta en {nombre}", { nombre: parent.name }), t("Ej. {ejemplo}", { ejemplo: `${t("Parcial")} 1` }));
     if (!name) return;
     await this.run(async () => {

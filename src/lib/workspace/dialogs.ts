@@ -33,12 +33,24 @@ export const dialogs = {
     else d.resolve(typeof value === "string" && value.trim() ? value.trim() : null);
   },
 
-  showMenu(this: Workspace, e: MouseEvent, items: MenuItem[]) {
+  /** `bar` es el índice del menú de la barra de título, si sale de ella. */
+  showMenu(this: Workspace, e: { clientX: number; clientY: number; target?: EventTarget | null }, items: MenuItem[], bar?: number) {
+    const from = document.activeElement as HTMLElement | null;
+    // Al pasar de un menú a otro se conserva el origen.
+    if (from && !from.closest(".menu, [role=menubar]")) {
+      this.focusBack = from;
+      const sel = window.getSelection();
+      this.rangeBack = sel?.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    }
+    let { clientX: x, clientY: y } = e;
+    // Mayús+F10 no trae posición: bajo el elemento enfocado.
+    if (!x && !y && e.target instanceof Element) ({ left: x, bottom: y } = e.target.getBoundingClientRect());
     const h = items.reduce((n, i) => n + (i.separator ? 9 : 28), 12);
     this.menu = {
-      x: Math.max(4, Math.min(e.clientX, window.innerWidth - 232)),
-      y: Math.max(4, Math.min(e.clientY, window.innerHeight - h - 8)),
+      x: Math.max(4, Math.min(x, window.innerWidth - 232)),
+      y: bar !== undefined ? y : Math.max(4, Math.min(y, window.innerHeight - h - 8)),
       items,
+      bar,
     };
   },
 

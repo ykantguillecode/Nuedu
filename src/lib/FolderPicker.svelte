@@ -37,9 +37,9 @@
   });
 </script>
 
-<dialog bind:this={el} oncancel={(e) => { e.preventDefault(); ws.answerPicker(null); }}>
+<dialog bind:this={el} aria-labelledby="folder-title" oncancel={(e) => { e.preventDefault(); ws.answerPicker(null); }}>
   {#if ws.picker}
-    <h3>{t("Mover a…")}</h3>
+    <h3 id="folder-title">{t("Mover a…")}</h3>
     <input bind:value={query} placeholder={t("Buscar carpeta")} autocomplete="off" spellcheck="false" />
     <div class="list">
       {#each options as o (o.path)}
@@ -58,7 +58,7 @@
   dialog { background: var(--side); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; width: 420px; box-shadow: 0 12px 40px var(--shadow); }
   dialog::backdrop { background: var(--backdrop); }
   h3 { margin: 0 0 10px; font-size: 15px; color: var(--strong); }
-  input { width: 100%; box-sizing: border-box; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--strong); padding: 7px 10px; font: inherit; font-size: 13px; }
+  input { width: 100%; box-sizing: border-box; background: var(--pane); border: 1px solid var(--field-border); border-radius: 6px; color: var(--strong); padding: 7px 10px; font: inherit; font-size: 13px; }
   input:focus { outline: none; border-color: var(--accent); }
   .list { margin: 10px 0; max-height: 300px; overflow: auto; display: flex; flex-direction: column; }
   .list button { text-align: left; background: none; border: 0; color: inherit; height: 28px; font-size: 13px; cursor: pointer; border-radius: 5px; }

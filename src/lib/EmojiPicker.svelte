@@ -43,9 +43,9 @@
   }
 </script>
 
-<dialog bind:this={el} oncancel={(ev) => { ev.preventDefault(); ws.answerEmoji(null); }}>
+<dialog bind:this={el} aria-labelledby="emoji-title" oncancel={(ev) => { ev.preventDefault(); ws.answerEmoji(null); }}>
   {#if ws.emoji}
-    <h3>{t("Elegir emoji")}</h3>
+    <h3 id="emoji-title">{t("Elegir emoji")}</h3>
     <input class="search" bind:value={query} placeholder={t("Buscar (adn, libro, idea…)")} autocomplete="off" spellcheck="false" />
     <div class="scroll">
       {#each groups as g (g.name)}
@@ -75,7 +75,7 @@
   dialog::backdrop { background: var(--backdrop); }
   h3 { margin: 0 0 10px; font-size: 15px; color: var(--strong); }
   h4 { margin: 12px 0 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  input { box-sizing: border-box; background: var(--pane); border: 1px solid var(--border); border-radius: 6px; color: var(--strong); padding: 7px 10px; font: inherit; font-size: 13px; }
+  input { box-sizing: border-box; background: var(--pane); border: 1px solid var(--field-border); border-radius: 6px; color: var(--strong); padding: 7px 10px; font: inherit; font-size: 13px; }
   input:focus { outline: none; border-color: var(--accent); }
   .search { width: 100%; }
   .scroll { max-height: 280px; overflow: auto; margin: 6px 0 10px; }

@@ -8,6 +8,7 @@ import escritorio from "./i18n/escritorio";
 import ocr from "./i18n/ocr";
 import plugins from "./i18n/plugins";
 import buscadores from "./i18n/buscadores";
+import interfaz from "./i18n/interfaz";
 
 export type Lang = "es" | "en";
 
@@ -434,5 +435,5 @@ const base: Record<string, string> = {
 };
 
 /** La base y un módulo por función; `i18n.test.mjs` comprueba que no se contradigan. */
-export const modules = [base, estudio, esquema, articulos, archivos, escritorio, ocr, plugins, buscadores];
+export const modules = [base, estudio, esquema, articulos, archivos, escritorio, ocr, plugins, buscadores, interfaz];
 export const en: Record<string, string> = Object.assign({}, ...modules);

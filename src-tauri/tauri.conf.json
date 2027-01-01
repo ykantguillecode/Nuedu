@@ -11,6 +11,8 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "decorations": false,
         "title": "Nuedu",
         "width": 1200,
         "height": 800,
