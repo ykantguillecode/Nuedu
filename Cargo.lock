@@ -2879,7 +2879,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "gtk",
  "notify",
@@ -2909,7 +2909,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-core"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "dunce",
  "serde",
@@ -2919,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-descarga"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "sha2",
  "ureq",
@@ -2927,7 +2927,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-ocr"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "base64 0.22.1",
  "objc2",
@@ -2943,7 +2943,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-papers"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "roxmltree",
  "serde",
@@ -2953,7 +2953,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-pdf"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "pdf-extract",
  "pdfium-render",
@@ -2963,7 +2963,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-semantica"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "model2vec-rs",
  "nuedu-core",
@@ -2973,7 +2973,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-tex"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "nuedu-descarga",
  "serde",
@@ -2982,7 +2982,7 @@ dependencies = [
 
 [[package]]
 name = "nuedu-tinta"
-version = "1.0.0-alpha.6"
+version = "1.0.0-alpha.7"
 dependencies = [
  "ink-stroke-modeler-rs",
  "serde",

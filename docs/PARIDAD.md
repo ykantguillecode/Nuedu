@@ -14,7 +14,7 @@ Leyenda: ✅ completo · ◐ parcial o mediante plugin · ❌ no tiene
 | Live preview | ✅ | ✅ | ✅ (editor de bloques) |
 | Tablas editables en la celda | ✅ | ✅ | ✅ |
 | LaTeX | ✅ | ✅ | ✅ |
-| Gráficas desde texto | ◐ barras, líneas, puntos | ◐ Mermaid y plugins | ◐ sobre bases de datos |
+| Gráficas desde texto | ◐ barras, líneas, puntos; también desde un boceto a mano | ◐ Mermaid y plugins | ◐ sobre bases de datos |
 | Diagramas (Mermaid) | ❌ | ✅ | ✅ |
 | Imágenes pegadas o arrastradas | ✅ | ✅ | ✅ |
 | Asignaturas y parciales | ✅ nativo | ◐ a mano o plugins | ◐ plantillas y bases de datos |
@@ -32,7 +32,11 @@ Leyenda: ✅ completo · ◐ parcial o mediante plugin · ❌ no tiene
 | Plantillas | ❌ | ✅ | ✅ |
 | Callouts | ❌ | ✅ | ✅ |
 | Vista dividida | ❌ | ✅ | ◐ panel lateral |
-| Lienzo | ❌ | ✅ Canvas | ❌ |
+| Lienzo infinito de tarjetas | ❌ | ✅ Canvas | ❌ |
+| Notas a mano (SVG) | ◐ lápiz con presión, sin probar en hardware | ◐ plugins | ❌ |
+| Búsqueda por significado y etiquetas sugeridas | ✅ local, con modelo opcional | ◐ plugins | ◐ IA en servidor |
+| Vídeo, audio y PDF dentro de la nota | ✅ | ✅ | ✅ |
+| Documentos `.tex` completos | ✅ con Tectonic o latexmk | ❌ | ❌ |
 | Bases de datos y vistas | ❌ | ◐ Bases | ✅ |
 | Plugins y temas | ◐ plugins aislados, sin temas | ✅ | ❌ |
 | Apps móviles | ❌ | ✅ | ✅ |
