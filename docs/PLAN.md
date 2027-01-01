@@ -1,0 +1,158 @@
+# PLAN
+
+## Decisiones y pruebas
+
+### Semántica
+
+Medido en este equipo con 16 notas en español y 18 consultas:
+
+| Opción | Primera correcta | MRR | 16 notas | Consulta |
+|---|---|---|---|---|
+| blink-multilingual-64M (Rust puro) | 16/18 | 0,93 | 0,9 ms | <0,02 ms |
+| e5-small int8 con ort (fastembed 9.0.0) | 11/18 | 0,77 | 89 ms | 3 ms |
+| e5-small int8 con tract 0.23 | 10/18 | 0,75 | 2,5 s | 50 ms |
+| potion-multilingual-128M | 7/18 | 0,55 | 1,2 ms | 0,02 ms |
+
+- **Dependencia:** `model2vec-rs = { version = "0.6", default-features = false, features = ["local-only", "fancy-regex"] }`. Un binario mínimo ocupa 3,9 MB. No vi crates `-sys` ni `cc` en su árbol.
+- **Memoria:** el pico al cargar es de unos 584 MB y la carga tarda 0,7-1,2 s. `quantize_int8()` no empeoró el acierto. No medí la memoria residente posterior.
+- **Umbral:** 0,15, con 8 resultados como máximo. No separa del todo: «receta de tortilla» llegó a 0,19 y un acierto real bajó a 0,16. Por eso la sección va aparte y rotulada.
+- **Modelo fijado:** revisión `6107aafa513a61d25f7604a2f392f1c0caeca0c9`, en `https://huggingface.co/minishlab/blink-multilingual-64M/resolve/<rev>/<fichero>`.
+  - `model.safetensors`: 256000088 bytes, sha256 `e5709f744dde2ccdff6799e608308765cb55f7ca9287f33f38bfe2d4a965b3d0`
+  - `tokenizer.json`: 11647800 bytes, sha256 `ef35c27d219591f17dede1e0c14f4c5b9ccf5240faad4b1bb24bcbf51470b97d`
+  - `config.json`: 89 bytes; calcular el hash al implementar.
+- **Troceado:** por encabezados y, dentro, por párrafos hasta unos 800 caracteres. Se antepone el título de la nota y se quita el frontmatter. La nota puntúa por su mejor trozo, que es el extracto mostrado.
+
+### Lienzo
+
+- **Presión:** en la rama principal de WebKit, `Source/WebKit/Shared/gtk/WebEventFactory.cpp` fija `.force = 0` y puntero de tipo ratón. Aquí hay instalada la 2.52.6; su fuente exacta no lo miré.
+- **Salida:** `gtk` 0.18 ya es dependencia. `gdk::Event` tiene `axis(AxisUse::Pressure)` y `source_device()`, con orígenes `Pen` y `Eraser`.
+- **Trazo:** `perfect-freehand` 1.2.3 (MIT, 112 KB sin comprimir). Evita escribir a mano el contorno de grosor variable.
+
+### LaTeX
+
+- **Comprobado con Tectonic** (compilación continua 0.17.0+20260731, no la release que se descargará): babel en español, amsmath, TikZ y referencias compilan. Los errores llevan número de línea.
+- **Seguridad:** `--untrusted` desactivó `\write18`, pero **sigue leyendo rutas absolutas** (`\input{/etc/hostname}` funcionó). El PDF queda en local; conviene decirlo en la documentación.
+- **Descartado `latex.js`** (0.13.2, 15 MB desempaquetado): no carga paquetes LaTeX reales, así que no cumple «documentos completos».
+
+### Reconocimiento
+
+- Ollama ofrece `qwen3-vl:4b-instruct` y `:2b-instruct` (3,3 y 1,9 GB) y `glm-ocr:q8_0` (1,8 GB). Por tamaño caben en 12 GB.
+- Expectativa, **no medida**: útil como borrador con letra clara, con errores en subíndices, signos y letra ligada. En CPU, contar con minutos por página más que segundos. Siempre pasa por revisión.
+
+## Fase 0. Base común (un programador, antes que nada)
+
+Deja hechos todos los puntos compartidos para que las demás fases no se pisen.
+
+- `crates/nuedu-descarga` (nuevo; `ureq` 3, ya usado en papers, y `sha2`): `pub fn descargar(url: &str, sha256: &str, destino: &Path, max: u64, progreso: &mut dyn FnMut(u64), cancelar: &AtomicBool) -> Result<(), String>`. Solo https, fichero temporal, comprobar el hash y renombrar.
+- Crates vacíos `nuedu-semantica` y `nuedu-tex`. Dependencias en `src-tauri/Cargo.toml`.
+- `src-tauri/src/cmd/{semantica,tex,reconocer}.rs` con los comandos de abajo devolviendo `Err("Aún no disponible")`, registrados en `cmd/mod.rs` y `generate_handler!`. Campos necesarios en `state.rs`.
+- `src/lib/api/{semantica,tex,reconocer}.ts`, y módulos i18n vacíos `semantica`, `lienzo`, `tex`, `reconocer` y `medios`, registrados en `i18n.svelte.ts`.
+- `fileKinds.ts`: tipo `tex` e icono.
+- `FileView.svelte`: rama `tex` a `viewers/TexViewer.svelte`. Para `.svg`, leer con `api.read`; si contiene `data-nuedu-lienzo`, abrir `canvas/CanvasEditor.svelte`. **El lienzo no puede depender de `modified` en el `{#key}`**: cada guardado propio remontaría el editor.
+- `SettingsDialog.svelte`: sección «Herramientas locales» con `settings/{Semantica,Latex,Vision}.svelte` vacíos.
+- Tests: hash incorrecto no deja fichero; cancelar limpia el temporal; `fileKinds.test.mjs`.
+
+## Fase A. Búsqueda semántica y etiquetas
+
+**Ficheros:** `crates/nuedu-semantica/`, `crates/nuedu-core/src/index.rs`, `cmd/semantica.rs`, `api/semantica.ts`, `VaultPanel.svelte`, `NoteProperties.svelte`, `settings/Semantica.svelte`, `i18n/semantica.ts`.
+
+- `index.rs`: `pub fn notas(v: &Vault) -> Vec<(PathBuf, SystemTime, u64)>`, reutilizando `entries` (omite ocultos y enlaces simbólicos).
+- `Motor::cargar(dir: &Path) -> Result<Motor, String>`
+- `Motor::buscar(&mut self, v: &Vault, q: &str, max: usize) -> Result<Vec<Parecida>, String>`. Revectoriza solo lo que cambió y olvida lo borrado.
+- `Motor::etiquetas(&self, md: &str, existentes: &[String]) -> Vec<String>`, máximo 5:
+  1. etiquetas de la bóveda parecidas a la nota;
+  2. candidatos de título, encabezados, negritas y términos repetidos al menos dos veces, por similitud y con penalización de redundancia.
+- Comandos: `semantica_estado`, `semantica_descargar`, `semantica_cancelar`, `semantica_borrar`, `search_semantica(query)`, `etiquetas_sugerir(path, contenido)`. El motor se carga en la primera búsqueda y se vacía en `semantica_borrar`. La caché se vacía al cambiar de bóveda.
+- `VaultPanel`: pinta primero lo literal; después pide lo semántico y quita rutas repetidas. Respetar `requestId`. El modo etiquetas no cambia.
+- `NoteProperties`: botón «Sugerir etiquetas», chips con «+» y «Añadir todas». Escribe solo con `ws.setProperty("etiquetas", [...actuales, nueva])`. Descartar si cambió la nota mientras se calculaba.
+- Tests: troceado, caché invalidada y nota borrada, sin duplicar etiquetas manuales. Con modelo real, `#[ignore]`: CRISPR entre los tres primeros para «edición genética».
+
+## Fase B. Multimedia en las notas
+
+**Ficheros:** `blocks.ts`, `Editor.svelte`, `exportHtml.ts`, `pdfBlocks.ts`, `pdf.ts`, `workspace/imports.ts`, `i18n/medios.ts`.
+
+- `blocks.ts`: `class MediaWidget` con `<video|audio controls preload="metadata">`. `src` de `archivos.mediaUrl(path)` o `convertFileSrc`. Admite `|300` y `#t=`. `eq` estable para no reiniciar al teclear, `requestMeasure` al cargar y botón «Abrir en pestaña». Si falla, vuelve a `FileWidget`.
+- PDF: `class PdfWidget` con la página de `#page=N` (por defecto, la primera) mediante `archivos.pdfPage`; clic abre el visor. Revocar el blob en `destroy`.
+- `EditorEnv` (definido en `tables.ts`) necesita resolver rutas: añadir `file(src): string | null`.
+- Lienzos actualizados: `envFor().image` añade `?v=<modified>` a las imágenes de la bóveda e `ImageWidget.eq` compara la URL. Lanzar `repaint` al cambiar ese `modified`. Comprobar que `asset:` admite la query, como ya hace `ImageViewer` con `version`.
+- Soltar vídeo o audio en una nota: copiar con `fileImport` e insertar `![](…)`.
+- Exportar HTML y PDF: enlace con el nombre, no `<img>` roto ni vídeo en base64.
+- Límite: CodeMirror destruye lo que sale de pantalla, así que el audio puede cortarse al desplazarse. Anotarlo con `shortcut:`.
+- Tests: elección de widget por extensión, `|300`, `#page=`, exportación sin `<img src="x.mp4">`.
+
+## Fase C. Lienzo
+
+**Empezar por una prueba de presión con el Wacom integrado.** Si GDK no entrega presión, seguir con grosor fijo y avisar.
+
+**Ficheros:** `src-tauri/src/presion.rs`, llamada en `lib.rs`, `src/lib/canvas/{model,svg}.ts`, `canvas/CanvasEditor.svelte`, `menu.ts`, `features/lienzo.ts`, `i18n/lienzo.ts`, `package.json`.
+
+- `presion.rs` (Linux): dentro de `with_webview`, conectar los eventos de movimiento y botón, devolver siempre `Propagation::Proceed` y emitir `lapiz {presion, borrador}` solo al cambiar. En otros sistemas, usar `PointerEvent.pressure`.
+- `model.ts`: `type Trazo = { puntos: [x, y, p][]; color: string; grosor: number }`. Deshacer y rehacer con arrays inmutables. `borrarEn(trazos, x, y, radio)` borra trazos enteros.
+- `svg.ts`: `aSvg(lienzo): string` y `deSvg(texto): Lienzo | null`. Formato: `<svg data-nuedu-lienzo="1" viewBox>`, fondo blanco y un `<path d fill data-p data-g>` por trazo.
+- **Seguridad:** `deSvg` usa `DOMParser`, lee solo esos atributos y valida números y colores. Nunca inyectar el SVG con `innerHTML`.
+- **Guardar:** al acabar cada trazo, en cadena, con `api.saveNote(path, esperado, svg)`. Si devuelve `conflicto`, preguntar entre recargar y sobrescribir. No hace falta comando nuevo.
+- «Insertar lienzo»: `api.saveAttachment(nota, "lienzo.svg", bytes)`, `insertImages` y abrir la pestaña. El doble clic en la imagen ya abre el visor, que será el editor.
+- Interfaz: lápiz, borrador, 4 colores, 3 grosores, deshacer, rehacer, zoom, `touch-action: none`, botones con nombre accesible.
+- Tests: ida y vuelta `aSvg`/`deSvg`, SVG ajeno devuelve null, atributos maliciosos descartados, borrar y deshacer.
+
+## Fase D. LaTeX
+
+**Ficheros:** `crates/nuedu-tex/`, `cmd/tex.rs`, `api/tex.ts`, `viewers/TexViewer.svelte`, `settings/Latex.svelte`, `i18n/tex.ts`.
+
+- `pub fn motor(dir_app: &Path) -> Option<Motor>`: Tectonic descargado, `tectonic` del PATH y después `latexmk`.
+- `pub fn compilar(m: &Motor, tex: &Path, salida: &Path, cancelar: &AtomicBool) -> Result<PathBuf, Fallo>`, con `Fallo { linea: Option<u32>, mensaje, registro }`. Tiempo máximo de 10 min.
+  - Tectonic: `-X compile --untrusted --outdir <salida> <tex>`
+  - latexmk: `-norc -pdf -interaction=nonstopmode -halt-on-error -no-shell-escape -outdir=<salida>`. **`-norc` es obligatorio**: un `latexmkrc` de la carpeta ejecuta Perl.
+- Salida en `.nuedu/tex/<hash de la ruta>/`. Está dentro de la bóveda, oculta al árbol y al vigilante, y `PdfViewer` la abre sin cambios.
+- `TexViewer`: PDF si está al día; si no, compila, con progreso y «Cancelar». Botones «Recompilar» (cubre `\input` cambiados) y «Ver fuente». Avisar de que la primera vez descarga paquetes.
+- Sin motor: fuente en solo lectura y botón «Descargar Tectonic».
+- Descargas de `tectonic@0.17.0`, descomprimidas con el `tar` del sistema (sin dependencia nueva):
+  - Linux x86_64 musl: `8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7`
+  - macOS arm64: `a3f1cac7c5678f01661a92212f58480ae3b0634115d880dbc59e2953ded45667`
+  - Windows x64 msvc: `f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f`
+- Tests: análisis de `error: c.tex:1: …`, argumentos exactos por motor, motor ausente. Compilación real, `#[ignore]`.
+
+## Fase E. Del lienzo a la nota (después de C)
+
+**Puerta de entrada:** instalar Ollama con permiso del usuario y probar 10 páginas suyas con `qwen3-vl:4b-instruct` y `glm-ocr:q8_0`. Anotar errores y tiempo. Si corregir cuesta más que copiar, hacer solo la parte de gráficas.
+
+**Ficheros:** `crates/nuedu-ocr/`, `cmd/reconocer.rs`, `api/reconocer.ts`, `canvas/boceto.ts`, `canvas/CanvasEditor.svelte`, `CaptureModal.svelte`, `workspace.svelte.ts` (tipo de `capture`), `settings/Vision.svelte`, `i18n/reconocer.ts`.
+
+- `nuedu-ocr/src/vision.rs` (`ureq`, `serde_json`): `pub fn transcribir(base: &str, modelo: &str, png: &[u8]) -> Result<String, String>`. `POST {base}/chat/completions` con `image_url` en `data:image/png;base64,…`. Pide Markdown, fórmulas entre `$`, idioma original y nada inventado.
+- **Solo `localhost`, `127.0.0.1` y `[::1]`, sin seguir redirecciones**, para cumplir «sin nube». Base por defecto: `http://127.0.0.1:11434/v1`.
+- `pub fn idioma(texto: &str) -> Option<&'static str>` con `whatlang` 0.18 (MIT). Se muestra en la revisión.
+- `pub fn leer_imagen(png: &[u8], idiomas: &[&str]) -> Result<Texto, String>`: el OCR actual como respaldo, con aviso de mala calidad en manuscrito.
+- PNG generado en el webview desde el SVG, sobre fondo blanco.
+- Cada fórmula se valida con KaTeX (`throwOnError: true`). Las que fallen se avisan y no se descartan.
+- Resultado a `ws.capture`, que ya permite crear nota o añadir a la abierta. Añadir `lienzo?: string` para insertar `![](…)` con `relativeSrc`.
+- `boceto.ts`: el usuario selecciona la zona. `ejes(trazos)` busca los dos trazos largos casi rectos y perpendiculares. `aGrafica(trazos, {xmin, xmax, ymin, ymax}): string` muestrea cada curva en 10 x uniformes y genera `tipo: linea`. Si no hay ejes claros, el usuario los marca. Una curva que retrocede en x se rechaza con mensaje.
+- Tests: recta y parábola sintéticas con error menor del 3 %, ejes invertidos, URL no local rechazada, respuesta vacía o no JSON.
+
+## Reparto
+
+| Fase | Depende de | Ficheros exclusivos que podrían chocar |
+|---|---|---|
+| 0 | nada | todos los compartidos |
+| A | 0 | `index.rs`, `VaultPanel`, `NoteProperties` |
+| B | 0 | `blocks.ts`, `tables.ts`, `Editor.svelte`, exportadores, `imports.ts` |
+| C | 0 | `lib.rs`, `menu.ts`, `canvas/`, `package.json` |
+| D | 0 | `nuedu-tex`, `TexViewer` |
+| E | C | `nuedu-ocr`, `CaptureModal`, `workspace.svelte.ts`, `canvas/` |
+
+`Cargo.lock` puede chocar al integrar: regenerarlo, no fusionarlo a mano. Si solo hay un programador: 0, A, B, D, C, E. En cada fase, las cinco comprobaciones de `AGENTS.md`. Los `Err("…")` literales de Rust necesitan traducción o fallará `i18n.test.mjs`.
+
+## Riesgos y sin comprobar
+
+- El corpus semántico es mínimo: repetir con notas reales antes de fijar el umbral 0,15.
+- Presión por GDK en X11 y Wayland con el Wacom: la API existe, no la he ejecutado.
+- Ningún reconocimiento de manuscrito probado, ni calidad ni velocidad.
+- Windows y macOS: nada ejecutado. Falta leer `nuedu-ocr/src/{macos,windows}.rs` para `leer_imagen`, y comprobar que `tar` abre el zip en Windows.
+- No hay paquete fijado para macOS Intel ni Linux ARM: usar allí el Tectonic del sistema.
+- `GET /v1/models` para listar modelos no lo verifiqué; si falla, que el usuario escriba el nombre.
+
+## Fuera de alcance
+
+Borrado parcial de trazos, capas, edición de `.tex`, vídeos remotos, servidor de visión en otra máquina, índice en disco, tipos nuevos de gráfica.
+
+**Fuentes:** [WebEventFactory.cpp](https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebKit/Shared/gtk/WebEventFactory.cpp), [WebKit 204115](https://bugs.webkit.org/show_bug.cgi?id=204115), [model2vec-rs](https://docs.rs/crate/model2vec-rs/latest), [fastembed](https://docs.rs/crate/fastembed/latest), [blink](https://huggingface.co/minishlab/blink-multilingual-64M), [Tectonic](https://github.com/tectonic-typesetting/tectonic/releases), [API de Ollama](https://docs.ollama.com/api/openai-compatibility), [latex.js](https://www.npmjs.com/package/latex.js).
+
