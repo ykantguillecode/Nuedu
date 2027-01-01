@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, type SearchResult } from "./api";
+  import { semantica, type Parecida } from "./api/semantica";
   import { findNode, ws } from "./workspace.svelte";
   import Icon from "./Icon.svelte";
   import { t, tError } from "./i18n.svelte";
@@ -8,6 +9,9 @@
   let query = $state("");
   let selectedTag = $state<string | null>(null);
   let results = $state<SearchResult[]>([]);
+  let parecidas = $state<Parecida[]>([]);
+  let pensando = $state(false);
+  let errorSemantica = $state("");
   let loading = $state(false);
   let error = $state("");
   let requestId = 0;
@@ -19,6 +23,9 @@
     const currentMode = mode;
     const currentQuery = query.trim();
     const id = ++requestId;
+    parecidas = [];
+    pensando = false;
+    errorSemantica = "";
     if (currentMode === "favorites" || (currentMode === "search" && !currentQuery)) {
       results = [];
       loading = false;
@@ -30,7 +37,9 @@
     const timer = setTimeout(async () => {
       try {
         const found = await api.searchVault(currentMode === "tags" ? "" : currentQuery);
-        if (id === requestId) results = found;
+        if (id !== requestId) return;
+        results = found;
+        if (currentMode === "search") void buscarParecidas(currentQuery, id);
       } catch (e) {
         if (id === requestId) error = tError(e);
       } finally {
@@ -39,6 +48,19 @@
     }, currentMode === "search" ? 250 : 0);
     return () => clearTimeout(timer);
   });
+
+  /** Va después de lo literal, que no espera al modelo. */
+  async function buscarParecidas(q: string, id: number) {
+    pensando = true;
+    try {
+      const found = await semantica.buscar(q);
+      if (id === requestId) parecidas = found.filter((p) => !results.some((r) => r.path === p.path));
+    } catch (e) {
+      if (id === requestId) errorSemantica = tError(e);
+    } finally {
+      if (id === requestId) pensando = false;
+    }
+  }
 
   function openResult(path: string, isDir: boolean) {
     if (!isDir) {
@@ -87,6 +109,8 @@
     <p class="empty error">{error}</p>
   {:else if mode === "search" && !query.trim()}
     <p class="empty">{t("Escribe para buscar en todas las notas.")}</p>
+  {:else if mode === "search" && results.length === 0 && (pensando || parecidas.length || errorSemantica)}
+    {#if pensando}<p class="empty">{t("Buscando…")}</p>{/if}
   {:else if mode === "search" && results.length === 0}
     <p class="empty">{t("No se encontraron notas.")}</p>
   {:else if mode === "tags" && !selectedTag}
@@ -107,6 +131,21 @@
       </div>
     {/each}
   {/if}
+  {#if mode === "search" && !loading}
+    {#if parecidas.length}
+      <h3>{t("Por significado")}</h3>
+      {#each parecidas as p (p.path)}
+        <div class="item">
+          <button class="result" onclick={() => openResult(p.path, false)}>
+            <strong>{p.name}</strong>
+            {#if p.excerpt}<span class="excerpt">{p.excerpt}</span>{/if}
+            <span class="path">{ws.vaultRoot ? p.path.slice(ws.vaultRoot.length + 1) : p.path}</span>
+          </button>
+        </div>
+      {/each}
+    {/if}
+    {#if errorSemantica}<p class="empty error">{errorSemantica}</p>{/if}
+  {/if}
 </div>
 
 <style>
@@ -120,6 +159,7 @@
   .item { display: flex; align-items: center; min-height: 32px; border-radius: 5px; }
   .item:hover { background: var(--hover); }
   .result { display: flex; flex-direction: column; flex: 1; min-width: 0; padding: 5px 8px; text-align: left; color: inherit; background: transparent; border: 0; cursor: pointer; font: inherit; font-size: 12px; }
+  h3 { margin: 10px 8px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
   .result strong { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .excerpt, .path { margin-top: 3px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .star { padding: 4px 8px; background: transparent; border: 0; color: var(--muted); cursor: pointer; }

@@ -1,0 +1,9 @@
+[package]
+name = "nuedu-tinta"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ink-stroke-modeler-rs = "0.1"
+serde = { version = "1", features = ["derive"] }

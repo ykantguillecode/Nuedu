@@ -12,6 +12,9 @@
   import Escritura from "./settings/Escritura.svelte";
   import Estudios from "./settings/Estudios.svelte";
   import Funciones from "./settings/Funciones.svelte";
+  import Latex from "./settings/Latex.svelte";
+  import Semantica from "./settings/Semantica.svelte";
+  import Vision from "./settings/Vision.svelte";
   import { setTheme, theme, type Theme } from "./theme.svelte";
   import { ws } from "./workspace.svelte";
 
@@ -21,6 +24,7 @@
     { id: "asignaturas", icon: "book", label: t("Estudios y asignaturas"), vault: true },
     { id: "funciones", icon: "tasks", label: t("Funciones"), vault: true },
     { id: "integracion", icon: "monitor", label: t("Integración"), vault: true },
+    { id: "herramientas", icon: "download", label: t("Herramientas locales"), vault: false },
     { id: "plugins", icon: "code", label: t("Plugins"), vault: true },
     { id: "atajos", icon: "list", label: t("Atajos de teclado"), vault: false },
   ]);
@@ -106,6 +110,10 @@
           <Funciones bind:cfg oncommit={save} />
         {:else if section.id === "integracion"}
           <IntegrationSettings />
+        {:else if section.id === "herramientas"}
+          <Semantica />
+          <Latex />
+          <Vision />
         {:else if section.id === "plugins"}
           <PluginSettings />
         {:else}

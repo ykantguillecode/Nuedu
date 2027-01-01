@@ -9,13 +9,15 @@ import { COLS_RE } from "./tableModel";
 import { MathWidget, findMath } from "./mathPreview";
 import { fmEnd } from "./fmfield";
 import { chartSvg } from "./chart";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { api } from "./api";
+import { archivos } from "./api/archivos";
 import { repaint } from "./external";
 import { t, tError } from "./i18n.svelte";
 import { isDark } from "./theme.svelte";
 import { look } from "./look";
 import { PATHS } from "./Icon.svelte";
-import { ICONS, kindOf } from "./fileKinds";
+import { ICONS, anchor, embedKind, kindOf, srcName } from "./fileKinds";
 
 type Block = { from: number; to: number; deco: Decoration; byLine: boolean };
 
@@ -51,9 +53,7 @@ class FileWidget extends WidgetType {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "btn cm-file";
-    const name = this.src.split(/[?#]/)[0].split("/").pop()!;
-    let label = name;
-    try { label = decodeURIComponent(name); } catch { /* se queda como está */ }
+    const label = srcName(this.src);
     const path = PATHS[ICONS[kindOf(label)]];
     button.innerHTML = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="${path}"/></svg>`;
     button.append(this.alt || label);
@@ -64,10 +64,86 @@ class FileWidget extends WidgetType {
   ignoreEvent() { return true; }
 }
 
-class ImageWidget extends WidgetType {
+/** Si el medio no se puede mostrar, queda el botón que lo abre. */
+function asFile(view: EditorView, wrap: HTMLElement, src: string, alt: string) {
+  wrap.replaceChildren(new FileWidget(src, alt).toDOM(view));
+  view.requestMeasure();
+}
+
+// shortcut: CodeMirror destruye lo que sale de pantalla (y la línea con el cursor), así que la
+// reproducción se corta; si molesta, sacar el reproductor a un panel fuera del editor.
+class MediaWidget extends WidgetType {
+  readonly look = look();
+  constructor(readonly src: string, readonly alt: string, readonly width: number, readonly video: boolean, readonly note: string) { super(); }
+  eq(o: MediaWidget) { return o.look === this.look && o.src === this.src && o.alt === this.alt && o.width === this.width && o.note === this.note; }
+  toDOM(view: EditorView) {
+    const env = view.state.facet(editorEnv);
+    const wrap = document.createElement("span");
+    wrap.className = "cm-media";
+    const player = document.createElement(this.video ? "video" : "audio");
+    player.controls = true;
+    player.preload = "metadata";
+    player.setAttribute("aria-label", this.alt || srcName(this.src));
+    if (this.width) player.style.width = `${this.width}px`;
+    player.onloadedmetadata = () => {
+      const start = anchor(this.src, "t");
+      if (start) player.currentTime = start;
+      view.requestMeasure();
+    };
+    const fail = () => asFile(view, wrap, this.src, this.alt);
+    player.onerror = fail;
+    const path = env.file(this.src)!;
+    // En Linux, un servidor local; en el resto, el protocolo `asset`.
+    archivos.mediaUrl(path).then((url) => (player.src = url ?? convertFileSrc(path)), fail);
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "btn cm-file";
+    open.textContent = t("Abrir en pestaña");
+    open.addEventListener("mousedown", (e) => e.preventDefault());
+    open.addEventListener("click", () => { player.pause(); env.open(this.src); });
+    wrap.append(player, open);
+    return wrap;
+  }
+  destroy(dom: HTMLElement) { dom.querySelector<HTMLMediaElement>("video, audio")?.pause(); }
+  ignoreEvent() { return true; }
+}
+
+class PdfWidget extends WidgetType {
   readonly look = look();
   constructor(readonly src: string, readonly alt: string, readonly width: number, readonly note: string) { super(); }
-  eq(o: ImageWidget) { return o.look === this.look && o.src === this.src && o.alt === this.alt && o.width === this.width && o.note === this.note; }
+  eq(o: PdfWidget) { return o.look === this.look && o.src === this.src && o.alt === this.alt && o.width === this.width && o.note === this.note; }
+  toDOM(view: EditorView) {
+    const env = view.state.facet(editorEnv);
+    const wrap = document.createElement("span");
+    wrap.className = "cm-pdf";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = this.alt || srcName(this.src);
+    button.setAttribute("aria-label", button.title);
+    button.addEventListener("mousedown", (e) => e.preventDefault());
+    button.addEventListener("click", () => env.open(this.src));
+    const canvas = document.createElement("canvas");
+    const width = this.width || 480;
+    canvas.style.width = `${width}px`;
+    button.append(canvas);
+    wrap.append(button);
+    const page = Math.max(1, Math.floor(anchor(this.src, "page") ?? 1));
+    archivos.pdfPage(env.file(this.src)!, page - 1, Math.round(width * devicePixelRatio)).then((data) => {
+      const [w, h] = new Uint32Array(data, 0, 2);
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(data, 8), w, h), 0, 0);
+      view.requestMeasure();
+    }).catch(() => asFile(view, wrap, this.src, this.alt));
+    return wrap;
+  }
+  ignoreEvent() { return true; }
+}
+
+class ImageWidget extends WidgetType {
+  readonly look = look();
+  constructor(readonly src: string, readonly url: string, readonly alt: string, readonly width: number, readonly note: string) { super(); }
+  eq(o: ImageWidget) { return o.look === this.look && o.src === this.src && o.url === this.url && o.alt === this.alt && o.width === this.width && o.note === this.note; }
   toDOM(view: EditorView) {
     const wrap = document.createElement("span");
     wrap.className = "cm-img";
@@ -94,7 +170,7 @@ class ImageWidget extends WidgetType {
       wrap.textContent = t("No se puede mostrar la imagen: {src}", { src: this.src });
       view.requestMeasure();
     };
-    img.src = view.state.facet(editorEnv).image(this.src);
+    img.src = this.url;
     wrap.append(img);
     revealOnClick(view, wrap);
     return wrap;
@@ -125,7 +201,8 @@ class ChartWidget extends WidgetType {
 
 function scan(state: EditorState, budget: number): Block[] {
   const { doc } = state;
-  const note = state.facet(editorEnv).path();
+  const env = state.facet(editorEnv);
+  const note = env.path();
   const bodyStart = fmEnd(state);
   const out: Block[] = [];
   const skip: { from: number; to: number }[] = []; // código y tablas: sin fórmulas
@@ -172,9 +249,13 @@ function scan(state: EditorState, budget: number): Block[] {
         const size = /^(.*)\|(\d+)$/.exec(alt);
         const src = state.sliceDoc(url.from, url.to).replace(/^<|>$/g, "");
         const local = !/^[a-z][a-z0-9+.-]+:/i.test(src);
-        const widget = local && kindOf(src.split(/[?#]/)[0]) !== "image"
-          ? new FileWidget(src, alt)
-          : new ImageWidget(src, size ? size[1] : alt, size ? Number(size[2]) : 0, note);
+        const kind = local ? embedKind(src) : "image";
+        const label = size ? size[1] : alt;
+        const width = size ? Number(size[2]) : 0;
+        const widget = kind === "image" ? new ImageWidget(src, env.image(src), label, width, note)
+          : kind === "video" || kind === "audio" ? new MediaWidget(src, label, width, kind === "video", note)
+          : kind === "pdf" ? new PdfWidget(src, label, width, note)
+          : new FileWidget(src, label);
         out.push({ from: node.from, to: node.to, deco: Decoration.replace({ widget }), byLine: true });
         return false;
       }
@@ -238,7 +319,7 @@ export function insertImages(view: EditorView, paths: string[]) {
   if (!paths.length) return;
   const pos = view.state.selection.main.from;
   const prefix = pos > view.state.doc.lineAt(pos).from ? "\n" : "";
-  const md = paths.map((p) => `![](${p.replace(/[%\s()<>]/g, (c) => encodeURIComponent(c).replace("(", "%28").replace(")", "%29"))})\n`);
+  const md = paths.map((p) => `![](${p.replace(/[%\s()<>#?]/g, (c) => encodeURIComponent(c).replace("(", "%28").replace(")", "%29"))})\n`);
   view.dispatch(view.state.replaceSelection(prefix + md.join("")), { scrollIntoView: true });
 }
 

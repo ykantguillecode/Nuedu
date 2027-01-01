@@ -27,6 +27,14 @@ pub fn capturar_y_leer(idiomas: &[&str]) -> Result<Option<Texto>, String> {
     texto.map(|texto| Some(Texto { texto, aviso: None }))
 }
 
+pub fn leer_imagen(png: &[u8], idiomas: &[&str]) -> Result<Texto, String> {
+    let ruta = std::env::temp_dir().join(format!("nuedu-lienzo-{}.png", std::process::id()));
+    std::fs::write(&ruta, png).map_err(|_| FALLO_OCR.to_string())?;
+    let texto = leer(&ruta, idiomas);
+    let _ = std::fs::remove_file(&ruta);
+    texto.map(|texto| Texto { texto, aviso: None })
+}
+
 fn leer(png: &Path, idiomas: &[&str]) -> Result<String, String> {
     let url = NSURL::from_file_path(png).ok_or_else(|| FALLO_OCR.to_string())?;
     let codigos: Vec<Retained<NSString>> = idiomas

@@ -6,6 +6,8 @@ mod entrada;
 mod integracion;
 mod media;
 mod plugins;
+#[cfg(target_os = "linux")]
+mod presion;
 mod state;
 
 use std::{
@@ -36,6 +38,7 @@ fn set_vault(app: AppHandle, path: String, s: St) -> Result<String, String> {
     app.asset_protocol_scope().allow_directory(&v.root, true).map_err(|e| e.to_string())?;
     let root = text(v.root.clone());
     *s.index.lock().unwrap() = Index::default();
+    *s.semantica.lock().unwrap() = None;
     *s.vault.lock().unwrap() = Some(v);
     Ok(root)
 }
@@ -340,6 +343,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(w) = app.get_webview_window("main") {
                 recargar_si_muere(&w)?;
+                presion::conectar(&w)?;
             }
             #[cfg(not(target_os = "linux"))]
             let _ = app;
@@ -374,7 +378,22 @@ pub fn run() {
             cmd::plugins::plugin_remove,
             cmd::plugins::plugin_set,
             cmd::plugins::plugin_data_get,
-            cmd::plugins::plugin_data_set
+            cmd::plugins::plugin_data_set,
+            cmd::semantica::semantica_estado,
+            cmd::semantica::semantica_descargar,
+            cmd::semantica::semantica_cancelar,
+            cmd::semantica::semantica_borrar,
+            cmd::semantica::search_semantica,
+            cmd::semantica::etiquetas_sugerir,
+            cmd::tex::tex_estado,
+            cmd::tex::tex_descargar,
+            cmd::tex::tex_compilar,
+            cmd::tex::tex_cancelar,
+            cmd::reconocer::reconocer_modelos,
+            cmd::reconocer::reconocer_vision,
+            cmd::reconocer::reconocer_ocr,
+            cmd::tinta::tinta_trazar,
+            cmd::tinta::tinta_contornos
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar la aplicación");

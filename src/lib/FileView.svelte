@@ -1,12 +1,16 @@
 <!-- Pestaña de un archivo que no es nota: visor según el tipo. -->
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { api } from "./api";
   import { archivos } from "./api/archivos";
   import { ICONS, isExecutable, kindOf } from "./fileKinds";
   import { t } from "./i18n.svelte";
   import Icon from "./Icon.svelte";
+  import CanvasEditor from "./canvas/CanvasEditor.svelte";
   import ImageViewer from "./viewers/ImageViewer.svelte";
   import MediaViewer from "./viewers/MediaViewer.svelte";
   import PdfViewer from "./viewers/PdfViewer.svelte";
+  import TexViewer from "./viewers/TexViewer.svelte";
   import { ws, type Tab } from "./workspace.svelte";
 
   let { tab }: { tab: Tab } = $props();
@@ -14,6 +18,17 @@
   const exe = $derived(isExecutable(tab.path));
   // Si el archivo cambia en disco, el visor se vuelve a cargar.
   const modified = $derived(ws.nodesByPath.get(tab.path)?.modified ?? 0);
+  // Un SVG puede ser un lienzo de Nuedu: hay que leerlo para saberlo.
+  const svg = $derived(/\.svg$/i.test(tab.path));
+  let leido = $state<{ path: string; lienzo: boolean }>();
+  $effect(() => {
+    const path = tab.path;
+    void modified;
+    // Un lienzo abierto no se vuelve a comprobar: sus propios guardados cambian `modified`.
+    if (!svg || untrack(() => leido?.path === path && leido.lienzo)) return;
+    const anotar = (lienzo: boolean) => { if (path === tab.path) leido = { path, lienzo }; };
+    api.read(path).then((s) => anotar(s.includes("data-nuedu-lienzo")), () => anotar(false));
+  });
   const openExternal = () => ws.run(() => archivos.fileOpenExternal(tab.path));
   const reveal = () => ws.run(() => archivos.fileReveal(tab.path));
 </script>
@@ -30,25 +45,36 @@
 {/snippet}
 
 <div class="file-view">
-  {#key `${tab.path}\n${modified}`}
-    {#if kind === "pdf"}
-      <PdfViewer path={tab.path} {actions} {fallback} />
-    {:else if kind === "image"}
-      <ImageViewer path={tab.path} name={tab.name} version={modified} {actions} {fallback} />
-    {:else if kind === "video" || kind === "audio"}
-      <MediaViewer path={tab.path} name={tab.name} video={kind === "video"} {actions} {fallback} />
-    {:else}
-      <div class="card">
-        <Icon name={ICONS[kind]} size={44} />
-        <h2>{tab.name}</h2>
-        <p>{exe ? t("Es un programa: Nuedu no lo abre.") : t("Nuedu no puede mostrar este tipo de archivo.")}</p>
-        <div>
-          {#if !exe}<button class="btn primary" onclick={openExternal}><Icon name="open" size={16} />{t("Abrir con la aplicación del sistema")}</button>{/if}
-          <button class="btn" onclick={reveal}><Icon name="files" size={16} />{t("Mostrar en la carpeta")}</button>
+  {#if svg && leido?.path !== tab.path}
+    <!-- leyendo el SVG -->
+  {:else if svg && leido?.lienzo}
+    <!-- Sin `modified` en la clave: cada guardado propio remontaría el editor. -->
+    {#key tab.path}
+      <CanvasEditor path={tab.path} name={tab.name} version={modified} {actions} {fallback} />
+    {/key}
+  {:else}
+    {#key `${tab.path}\n${modified}`}
+      {#if kind === "pdf"}
+        <PdfViewer path={tab.path} {actions} {fallback} />
+      {:else if kind === "tex"}
+        <TexViewer path={tab.path} name={tab.name} {actions} {fallback} />
+      {:else if kind === "image"}
+        <ImageViewer path={tab.path} name={tab.name} version={modified} {actions} {fallback} />
+      {:else if kind === "video" || kind === "audio"}
+        <MediaViewer path={tab.path} name={tab.name} video={kind === "video"} {actions} {fallback} />
+      {:else}
+        <div class="card">
+          <Icon name={ICONS[kind]} size={44} />
+          <h2>{tab.name}</h2>
+          <p>{exe ? t("Es un programa: Nuedu no lo abre.") : t("Nuedu no puede mostrar este tipo de archivo.")}</p>
+          <div>
+            {#if !exe}<button class="btn primary" onclick={openExternal}><Icon name="open" size={16} />{t("Abrir con la aplicación del sistema")}</button>{/if}
+            <button class="btn" onclick={reveal}><Icon name="files" size={16} />{t("Mostrar en la carpeta")}</button>
+          </div>
         </div>
-      </div>
-    {/if}
-  {/key}
+      {/if}
+    {/key}
+  {/if}
 </div>
 
 <style>

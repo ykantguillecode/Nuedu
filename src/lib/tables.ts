@@ -9,10 +9,11 @@ import { COLS_RE, MIN_W, MAX_W, DEF_W, CELL_PAD, sum, shrink, parseCols, splitRo
 export type EditorEnv = {
   path: () => string;                 // ruta de la nota
   image: (src: string) => string;     // src de Markdown -> URL mostrable
+  file: (src: string) => string | null; // src de Markdown -> ruta del archivo; null si es una URL
   open: (url: string) => void;        // enlace web o nota relativa
 };
 export const editorEnv = Facet.define<EditorEnv, EditorEnv>({
-  combine: (v) => v[0] ?? { path: () => "", image: (src) => src, open: () => {} },
+  combine: (v) => v[0] ?? { path: () => "", image: (src) => src, file: () => null, open: () => {} },
 });
 
 const INLINE_RE = /(!\[[^\]]*\]\([^)]+\)|\[[^\]]+\]\([^)]+\)|`[^`]+`|(?<!\\)\$(?![\s$])[^$]*?[^\s\\$]\$|\*\*[^*]+\*\*|~~[^~]+~~|\*[^*]+\*)/;

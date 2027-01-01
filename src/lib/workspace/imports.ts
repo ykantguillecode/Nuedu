@@ -51,12 +51,32 @@ export const imports = {
     });
   },
 
+  /** Copia vídeo y audio soltados a adjuntos/ y los inserta en la nota abierta. */
+  async importMedia(this: Workspace, paths: string[]) {
+    const note = this.activePath!;
+    await this.run(async () => {
+      const dir = note.replace(/[\\/][^\\/]*$/, "");
+      await api.createDir(dir, "adjuntos").catch(() => {}); // ya existe; si no, falla la copia
+      const rels: string[] = [];
+      for (const p of paths) rels.push(`adjuntos/${lastSeg(await archivos.fileImport(p, `${dir}/adjuntos`))}`);
+      await this.refresh();
+      if (this.activePath !== note || !this.view) {
+        this.status = t("Archivos guardados en adjuntos/, sin insertar: cambiaste de nota");
+        return;
+      }
+      (await import("../blocks")).insertImages(this.view, rels);
+    });
+  },
+
   /** `dir`: carpeta del árbol sobre la que se soltó; `at`: dónde, para preguntar qué hacer con los PDF. */
   async importDropped(this: Workspace, paths: string[], dir: string | null, at?: { clientX: number; clientY: number }) {
     // Sobre una carpeta, una imagen es un archivo más; fuera del árbol se inserta en la nota.
     const images = dir ? [] : paths.filter((p) => kindOf(p) === "image");
     if (images.length) await this.importImages(images);
-    paths = paths.filter((p) => !images.includes(p));
+    const inNote = !dir && this.active?.kind === "note" && this.view;
+    const media = inNote ? paths.filter((p) => kindOf(p) === "video" || kindOf(p) === "audio") : [];
+    if (media.length) await this.importMedia(media);
+    paths = paths.filter((p) => !images.includes(p) && !media.includes(p));
     if (!paths.length) return;
     const d = dir ?? this.targetDir;
     if (!d) {

@@ -9,6 +9,11 @@ import ocr from "./i18n/ocr";
 import plugins from "./i18n/plugins";
 import buscadores from "./i18n/buscadores";
 import interfaz from "./i18n/interfaz";
+import semantica from "./i18n/semantica";
+import lienzo from "./i18n/lienzo";
+import tex from "./i18n/tex";
+import reconocer from "./i18n/reconocer";
+import medios from "./i18n/medios";
 
 export type Lang = "es" | "en";
 
@@ -39,6 +44,7 @@ const PATTERNS: [RegExp, string, string[]][] = [
   [/^(config\.json|subjects\.json) no válido: ([\s\S]*)$/, "{fichero} no válido: {error}", ["fichero", "error"]],
   [/^No se pudo guardar (.+?): ([\s\S]*)$/, "No se pudo guardar {fichero}: {error}", ["fichero", "error"]],
   [/^Falta la cabecera (.+)$/, "Falta la cabecera {nombre}", ["nombre"]],
+  [/^No se pudo descargar: ([\s\S]*)$/, "No se pudo descargar: {error}", ["error"]],
 ];
 
 /** Texto traducido de un error (de Rust o de JS). */
@@ -432,8 +438,15 @@ const base: Record<string, string> = {
   "Se esperaban bytes": "Expected bytes",
   "El archivo no es un PDF": "The file is not a PDF",
   "No implementado": "Not implemented yet",
+  "Aún no disponible": "Not available yet",
+  "Herramientas locales": "Local tools",
+  "Solo se descarga por https": "Downloads are https only",
+  "Descarga cancelada": "Download cancelled",
+  "La descarga supera el tamaño máximo": "The download exceeds the maximum size",
+  "El fichero descargado no coincide con el esperado": "The downloaded file does not match the expected one",
+  "No se pudo descargar: {error}": "Could not download: {error}",
 };
 
 /** La base y un módulo por función; `i18n.test.mjs` comprueba que no se contradigan. */
-export const modules = [base, estudio, esquema, articulos, archivos, escritorio, ocr, plugins, buscadores, interfaz];
+export const modules = [base, estudio, esquema, articulos, archivos, escritorio, ocr, plugins, buscadores, interfaz, semantica, lienzo, tex, reconocer, medios];
 export const en: Record<string, string> = Object.assign({}, ...modules);

@@ -23,6 +23,9 @@ nuedu-core = { path = "../crates/nuedu-core" }
 nuedu-ocr = { path = "../crates/nuedu-ocr" }
 nuedu-papers = { path = "../crates/nuedu-papers" }
 nuedu-pdf = { path = "../crates/nuedu-pdf" }
+nuedu-semantica = { path = "../crates/nuedu-semantica" }
+nuedu-tex = { path = "../crates/nuedu-tex" }
+nuedu-tinta = { path = "../crates/nuedu-tinta" }
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }

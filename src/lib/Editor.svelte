@@ -23,7 +23,7 @@
   import { editorMenu } from "./menu";
   import { ws } from "./workspace.svelte";
   import { searchExt } from "./search";
-  import { isNote } from "./fileKinds";
+  import { isNote, kindOf } from "./fileKinds";
   import { abrirEnlace } from "./features/archivos";
 
 
@@ -57,7 +57,13 @@
     const path = () => ws.byId(tabId)?.path ?? "";
     return editorEnv.of({
       path,
-      image: (src) => imageUrl(src, path()),
+      image: (src) => {
+        // `?v=`: un lienzo o imagen guardado de nuevo no sale de la caché.
+        const file = resolveImagePath(src, path());
+        const version = file && ws.nodesByPath.get(file)?.modified;
+        return version ? `${imageUrl(src, path())}?v=${version}` : imageUrl(src, path());
+      },
+      file: (src) => resolveImagePath(src.split(/[?#]/)[0], path()),
       open: (url) => {
         if (/^(https?|mailto):/i.test(url)) {
           void ws.run(() => openUrl(url));
@@ -134,6 +140,11 @@
       ".cm-img": { display: "inline-block", maxWidth: "100%", verticalAlign: "bottom", textIndent: "0", cursor: "pointer" },
       ".cm-file": { verticalAlign: "bottom", textIndent: "0" },
       ".cm-img img": { maxWidth: "100%", height: "auto", borderRadius: "6px" },
+      ".cm-media": { display: "inline-flex", flexDirection: "column", alignItems: "flex-start", gap: "4px", maxWidth: "100%", verticalAlign: "bottom", textIndent: "0" },
+      ".cm-media video, .cm-media audio": { maxWidth: "100%", borderRadius: "6px" },
+      ".cm-pdf": { display: "inline-block", maxWidth: "100%", verticalAlign: "bottom", textIndent: "0" },
+      ".cm-pdf > button:first-child:not(.btn)": { display: "block", maxWidth: "100%", padding: "0", border: "1px solid var(--border)", background: "#fff", cursor: "pointer" },
+      ".cm-pdf canvas": { display: "block", maxWidth: "100%", height: "auto" },
       ".cm-img-error, .cm-chart-error": { color: "var(--danger-text)" },
       ".cm-chart": { padding: "8px 0", textAlign: "center", cursor: "pointer" },
       ".cm-chart svg": { maxWidth: "100%", height: "auto" },
@@ -220,6 +231,13 @@
     view.setState(ws.editorStates.get(next) ?? makeState(next, untrack(() => doc)));
     shown = next;
     untrack(repaintView);
+  });
+
+
+  const imageVersions = $derived([...ws.nodesByPath.values()].filter((n) => kindOf(n.path) === "image").map((n) => n.modified).join());
+  $effect(() => {
+    void imageVersions;
+    untrack(() => view?.dispatch({ effects: repaint.of(null) }));
   });
 
 

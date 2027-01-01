@@ -1,6 +1,7 @@
 // Tokens de marked -> nodos de pdfmake.
 import { Marked } from "marked";
 import { chartSvg } from "./chart";
+import { embedKind, srcName } from "./fileKinds";
 import { parseAlt } from "./exportHtml";
 import { mathMarked, type MathImage } from "./mathPng";
 import { t as tr } from "./i18n.svelte";
@@ -64,6 +65,10 @@ function inlineRuns(tokens: any[] | undefined, slots: Slot[], st: St = {}): any[
       case "codespan": out.push(run(t.text, { ...st, background: "#eceff3" })); break;
       case "br": out.push({ text: "\n" }); break;
       case "image":
+        if (embedKind(t.href) !== "image") {
+          out.push(run(parseAlt(t.text).alt || srcName(t.href), { ...st, link: t.href, color: "#1a56c4", decoration: "underline" }));
+          break;
+        }
         // Solo llega aquí si no se pudo cargar o va dentro de otro formato (ver flow)
         out.push(run(`[${tr("imagen")}${t.text ? ": " + parseAlt(t.text).alt : ""}]`, { ...st, italics: true, color: "#8b8b8b" }));
         break;

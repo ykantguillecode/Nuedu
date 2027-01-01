@@ -5,3 +5,7 @@ pub mod escritorio;
 pub mod estudio;
 pub mod ocr;
 pub mod plugins;
+pub mod reconocer;
+pub mod semantica;
+pub mod tex;
+pub mod tinta;
