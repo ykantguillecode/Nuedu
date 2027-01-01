@@ -156,3 +156,126 @@ Borrado parcial de trazos, capas, edición de `.tex`, vídeos remotos, servidor 
 
 **Fuentes:** [WebEventFactory.cpp](https://raw.githubusercontent.com/WebKit/WebKit/main/Source/WebKit/Shared/gtk/WebEventFactory.cpp), [WebKit 204115](https://bugs.webkit.org/show_bug.cgi?id=204115), [model2vec-rs](https://docs.rs/crate/model2vec-rs/latest), [fastembed](https://docs.rs/crate/fastembed/latest), [blink](https://huggingface.co/minishlab/blink-multilingual-64M), [Tectonic](https://github.com/tectonic-typesetting/tectonic/releases), [API de Ollama](https://docs.ollama.com/api/openai-compatibility), [latex.js](https://www.npmjs.com/package/latex.js).
 
+
+---
+
+# Revisión de la fase C: base en el motor de Rnote
+
+Sustituye a la «Fase C» y corrige «Trazo» y la fase E de arriba.
+
+# Texto sustitutivo para `docs/PLAN.md`
+
+## En «Decisiones», sustituir el punto «Trazo»
+
+- **Trazo:** port parcial de `rnote-compose` 0.15.0 (rev. `cc487bb`, GPL-3.0-or-later) en `crates/nuedu-tinta`, con `ink-stroke-modeler-rs` 0.1. No se enlaza rnote: obliga a cairo y pango en los tres sistemas. Comando Tauri: 2 ms de mediana con 240 puntos y 7 ms con 1200. Se retira `perfect-freehand`.
+
+## Fase C. Lienzo
+
+**C0. Prueba con hardware, antes de la interfaz.** Implementar `presion.rs` y registrar los valores con el Wacom integrado y el Intuos, en Wayland y X11. Anotar presión, origen `Pen`/`Eraser`, eventos por segundo y si la presión llega antes que su `pointermove`. Si no hay presión, seguir con 0,5 y avisar. Si los trazos rápidos salen poligonales, probar `gdk::Window::set_event_compression(false)`.
+
+**Ficheros**
+- Nuevos: `crates/nuedu-tinta/{Cargo.toml,src/lib.rs}`, `src-tauri/src/cmd/tinta.rs`, `src/lib/api/tinta.ts`, `src/lib/canvas/{model,svg}.ts`, `src/lib/canvas/lienzo.test.mjs`, `src/lib/features/lienzo.ts`.
+- Cambian: `src-tauri/Cargo.toml`, `cmd/mod.rs`, `lib.rs` (`generate_handler!`), `presion.rs`, `canvas/CanvasEditor.svelte`, `menu.ts`, `workspace.svelte.ts`, `workspace/session.ts`, `i18n/lienzo.ts`, `Icon.svelte`, `package.json` y `package-lock.json`.
+
+### C1. `nuedu-tinta`
+Dependencias: `ink-stroke-modeler-rs = "0.1"` y `serde`. Sin kurbo, piet ni cairo.
+
+Cabecera: «Portado de rnote-compose 0.15.0 (rev. cc487bb), © The Rnote Authors, GPL-3.0-or-later. Modificado en 2027 para Nuedu».
+
+```rust
+pub type Entrada = [f64; 4]; // x, y, presión 0..1, segundos desde el inicio
+pub type Punto = [f64; 3];   // x, y, presión
+#[derive(Serialize)] pub struct Trazado { pub puntos: Vec<Punto>, pub d: String }
+
+pub fn trazar(entradas: &[Entrada], grosor: f64, fin: bool) -> Trazado;
+pub fn contorno(puntos: &[Punto], grosor: f64) -> String;
+fn modelar(entradas: &[Entrada], fin: bool) -> Vec<Punto>;
+fn simplificar(puntos: &[Punto], grosor: f64, tolerancia: f64) -> Vec<Punto>;
+```
+
+- `trazar` no guarda estado: recibe el trazo entero cada vez y hace `modelar`, `simplificar` a 0,1 y `contorno`.
+- `modelar` parte de `ModelerParams::suggested()` con los valores de rnote:
+  - `sampling_min_output_rate: 120.0`
+  - `sampling_end_of_stroke_stopping_distance: 0.01`
+  - `sampling_end_of_stroke_max_iterations: 20`
+  - `sampling_max_outputs_per_call: 200`
+  - `stylus_state_modeler_max_input_samples: 20`
+- Eventos: `Down`, `Move` y, si `fin`, `Up`. Si no es el final, añadir `predict()`.
+- `TooFarApart` (pausa de más de 1,6 s): añadir la última entrada cruda y reiniciar con `Down`. Sin ese punto se recorta la esquina. Ignorar duplicados y tiempos hacia atrás.
+- `simplificar`: Ramer-Douglas-Peucker iterativo sobre (x, y, presión × grosor).
+- `contorno`: una cápsula por segmento, con radios `grosor*p/2` y dos decimales: `M an A ra ra 0 0 0 ap L bp A rb rb 0 0 0 bn Z`. Un solo punto da un círculo.
+
+### C2. Comandos
+```rust
+#[tauri::command(async)] pub fn tinta_trazar(entradas: Vec<Entrada>, grosor: f64, fin: bool) -> Trazado
+#[tauri::command(async)] pub fn tinta_contornos(trazos: Vec<(Vec<Punto>, f64)>) -> Vec<String>
+```
+El segundo recalcula contornos al abrir un lienzo y al mover una selección.
+
+### C3. `presion.rs` (Linux)
+`conectar(&WebviewWindow)` ya existe y se llama desde `lib.rs`. Dentro de `with_webview`, usar `w.inner().connect_event`, `event.axis(AxisUse::Pressure)` y `source_device()`.
+
+```rust
+#[derive(Clone, PartialEq, Serialize)] struct Lapiz { presion: Option<f64>, borrador: bool }
+fn lectura(presion: Option<f64>, origen: gdk::InputSource) -> Lapiz
+```
+
+Emitir `lapiz` solo al cambiar, con la presión redondeada a milésimas, y devolver siempre `Propagation::Proceed`. Los orígenes que no son lápiz dan `presion: None`. En el webview: `lapiz.presion ?? (e.pressure || 0.5)`.
+
+### C4. Modelo y SVG (TypeScript)
+```ts
+type Punto = [number, number, number];
+type Trazo = { puntos: Punto[]; color: string; grosor: number; d: string };
+type Lienzo = { ancho: number; alto: number; trazos: Trazo[] };
+tocados(trazos, x, y, radio): Set<Trazo>   // distancia a segmento + medio grosor
+dentro(trazos, caja): Set<Trazo>
+mover(trazos, elegidos, dx, dy): Trazo[]   // después, tinta_contornos
+aSvg(l: Lienzo): string
+deSvg(texto: string): Lienzo | null        // con d vacío
+```
+
+- **Formato:** `<svg xmlns data-nuedu-lienzo="1" width height viewBox>`, un `<rect>` blanco y un `<path d fill data-p="x,y,p …" data-g>` por trazo. `width` y `height` son necesarios para el PDF.
+- **Se guardan los puntos suavizados y simplificados**, no la entrada cruda.
+- **Seguridad:** `deSvg` usa `DOMParser`, lee solo `data-p`, `data-g`, `fill` y tamaño, exige números finitos y acotados y color `#rrggbb`, e **ignora `d`**, que recalcula Rust. Nunca `innerHTML`.
+- **No perder datos:** si el fichero lleva `data-nuedu-lienzo` pero algún trazo no es válido, `deSvg` devuelve null y se abre como imagen, sin guardar encima.
+- **Deshacer y rehacer:** pilas de arrays inmutables.
+
+### C5. `CanvasEditor.svelte`
+- Dos `<svg>` superpuestos: trazos terminados y trazo en curso. Solo el segundo se repinta al dibujar.
+- **Trazo en curso:** acumular puntos de `pointermove` (con `getCoalescedEvents` si existe) y pedir `tinta_trazar` con **una sola petición en vuelo**. Al volver, pintar y repetir si hay puntos nuevos. Al levantar, pedir con `fin: true` y mantener el provisional hasta recibirlo. Cada trazo lleva su objeto, para poder empezar otro mientras acaba el anterior.
+- Coordenadas divididas por el zoom; tiempos desde el primer `timeStamp`.
+- `pointercancel` descarta el trazo. `touch-action: none`; el dedo (`pointerType === "touch"`) desplaza, como en `ImageViewer`.
+- Herramientas: lápiz, borrador de trazo entero (también con el extremo `Eraser`), selección rectangular para mover y borrar, 4 colores, 3 grosores, deshacer, rehacer y zoom. Botones con nombre accesible y `aria-pressed`; Supr, Ctrl+Z y Ctrl+Mayús+Z.
+- Hoja inicial de 794 × 1123. Crece al terminar un trazo cerca del borde inferior.
+- **Guardar:** tras cada cambio, con `api.saveNote(path, esperado, svg)`. Una escritura a la vez; si llegan cambios, guardar después solo el último estado. Ante `conflicto`, preguntar entre recargar y sobrescribir.
+- **Cerrar sin perder el trazo:** registrar `ws.flushLienzo: (() => Promise<boolean>) | null`, esperarlo en `ws.flush()` y también antes de leer al montar el editor.
+- Si el fichero cambia desde fuera y no hay nada pendiente, recargar; los guardados propios no remontan.
+
+### C6. Insertar
+`insertarLienzo()` en `features/lienzo.ts`, siguiendo `insertarEsquema`: `api.saveAttachment(nota, "lienzo.svg", bytes)`, comprobar que la nota sigue activa, `insertImages` y abrir la pestaña. Entrada «Lienzo» en `newMenu()`.
+
+### Tests
+- **Rust:** toque único da círculo; recta de 240 entradas queda en 2 puntos; el final queda a menos de 0,1 px del último punto lento; grosor proporcional a la presión; pausa de 3 s conserva la esquina; duplicados y tiempo hacia atrás no fallan; vacío da vacío; ningún `NaN` en `d`. `lectura` con lápiz, borrador y ratón.
+- **JS:** ida y vuelta `aSvg`/`deSvg`; SVG ajeno o trazo inválido da null; `d`, `onload` y colores maliciosos no pasan; tocar, seleccionar, mover, borrar y deshacer; `flush` espera al lienzo.
+- **Manual:** presión, borrador físico, trazo rápido, 2000 trazos y cierre justo después de escribir.
+
+**Orden:** C0, C1 con tests, C2, C4, C5, C6. Quitar `perfect-freehand` en C1. Terminar con las cinco comprobaciones de `AGENTS.md`.
+
+## Cambios en la fase E
+
+- `boceto.ts` recibe `Trazo[]` con `puntos` ya suavizados; no analiza el SVG. Los puntos no están espaciados por igual, así que hay que interpolar en los segmentos.
+- La zona se elige con la selección de C (`dentro`). El PNG sale de `aSvg` con solo esos trazos, recortando el `viewBox`.
+- Añadir `nuedu-tinta` a lo que E necesita de C. El resto no cambia, incluida la prueba previa de modelos.
+
+## Cambios en reparto, riesgos y alcance
+
+- **Reparto, fila C:** `nuedu-tinta`, `cmd/mod.rs`, `lib.rs`, `menu.ts`, `canvas/`, `workspace.svelte.ts`, `session.ts`, `package.json`. E va después porque comparte `workspace.svelte.ts` y `canvas/`.
+- **Dependencias:** entra `ink-stroke-modeler-rs` 0.1; sale `perfect-freehand`.
+- **Fuera de alcance:** borrado parcial, formas, texturas, importar `.xopp` y `.rnote`.
+- **Riesgos:**
+  - `ink-stroke-modeler-rs` es una versión 0.1 y se declara reescritura parcial. `Cargo.lock` la fija.
+  - Una hoja densa puede pasar de 1 MB (estimación) y cada guardado envía el contenido anterior y el nuevo. Si se nota, espaciar los guardados.
+  - Las mejoras futuras de rnote habrá que portarlas a mano.
+
+---
+
