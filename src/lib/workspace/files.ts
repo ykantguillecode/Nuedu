@@ -5,6 +5,7 @@ import { rebaseLinks } from "../images";
 import { isNote } from "../fileKinds";
 import { t, tError } from "../i18n.svelte";
 import { stem, lastSeg, HOME, titleOf, sanitizeName, titleMatches, replaceTitle, findNode, toDisk } from "./util";
+import { vaciarLienzos } from "../canvas/guardado";
 import type { Workspace, Tab } from "../workspace.svelte";
 
 export const files = {
@@ -63,7 +64,7 @@ export const files = {
     for (const t of this.tabs) {
       if (t.kind === "note" && (t.path === path || t.path.startsWith(path + "/")) && !(await this.saveAll(t.id))) return false;
     }
-    return true;
+    return vaciarLienzos(path);
   },
 
   applyTitle(this: Workspace, tab: Tab, name: string) {

@@ -48,6 +48,10 @@
     image: "M4 5h16v14H4zM4 16l5-5 4 4 2-2 5 5M15.5 9h.01",
     sigma: "M17 5H7l6 7-6 7h10",
     table: "M4 5h16v14H4zM4 10h16M10 5v14",
+    eraser: "M8 20h12M4 15l10-10 6 6-9 9H9zM9 10l6 6",
+    select: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M11 4h2M11 20h2M4 11v2M20 11v2",
+    undo: "M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2",
+    redo: "m15 7 5 5-5 5M20 12H9a5 5 0 0 0 0 10h2",
     smile: "M12 3a9 9 0 1 0 .01 0zM8.500 14c2 2.500 5 2.500 7 0M9 9.500h.01M15 9.500h.01",
   };
   export type IconName = keyof typeof PATHS;

@@ -173,6 +173,12 @@ Sustituye a la «Fase C» y corrige «Trazo» y la fase E de arriba.
 
 **C0. Prueba con hardware, antes de la interfaz.** Implementar `presion.rs` y registrar los valores con el Wacom integrado y el Intuos, en Wayland y X11. Anotar presión, origen `Pen`/`Eraser`, eventos por segundo y si la presión llega antes que su `pointermove`. Si no hay presión, seguir con 0,5 y avisar. Si los trazos rápidos salen poligonales, probar `gdk::Window::set_event_compression(false)`.
 
+**Pendiente: nadie lo ha probado con hardware.** Cómo hacerlo, en Wayland y en X11 (`GDK_BACKEND=x11`), con cada tableta:
+
+1. `NUEDU_LAPIZ=1 npm run tauri dev 2>&1 | grep '^lapiz:'`, abrir una nota, «Insertar › Insertar lienzo» y dibujar.
+2. Cada línea da tipo de evento, hora GDK en ms, origen (`Pen`, `Eraser`, `Mouse`), presión y dispositivo. De ahí salen la presión, el borrador y los eventos por segundo.
+3. Orden frente a la página: en el inspector, `localStorage.nuedu_lapiz = "1"` y mirar en la consola si `lapiz` sale antes que `pointerdown`.
+
 **Ficheros**
 - Nuevos: `crates/nuedu-tinta/{Cargo.toml,src/lib.rs}`, `src-tauri/src/cmd/tinta.rs`, `src/lib/api/tinta.ts`, `src/lib/canvas/{model,svg}.ts`, `src/lib/canvas/lienzo.test.mjs`, `src/lib/features/lienzo.ts`.
 - Cambian: `src-tauri/Cargo.toml`, `cmd/mod.rs`, `lib.rs` (`generate_handler!`), `presion.rs`, `canvas/CanvasEditor.svelte`, `menu.ts`, `workspace.svelte.ts`, `workspace/session.ts`, `i18n/lienzo.ts`, `Icon.svelte`, `package.json` y `package-lock.json`.

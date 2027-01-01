@@ -33,8 +33,7 @@
     "katex": "^0.19.1",
     "marked": "^18.1.1",
     "pdf-lib": "^1.17.1",
-    "pdfmake": "^0.3.13",
-    "perfect-freehand": "^1.2.3"
+    "pdfmake": "^0.3.13"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^3.0.10",

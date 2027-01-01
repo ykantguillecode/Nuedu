@@ -5,6 +5,7 @@ import type { Ambito } from "./api/estudio";
 import { anadirArchivo } from "./features/archivos";
 import { guardarArticulo } from "./features/articulos";
 import { guardarSeleccion } from "./features/escritorio";
+import { insertarLienzo } from "./features/lienzo";
 import { exportarSvg } from "./features/esquema";
 import { examinar, repasar } from "./features/estudio";
 import { capturar } from "./features/ocr";
@@ -68,6 +69,7 @@ export function newMenu(): MenuItem[] {
     { label: t("Nota") + dir, disabled: off, action: () => ws.newNote() },
     ...(ws.has("asignaturas") ? [{ label: t("Asignatura"), disabled: off, action: () => ws.newSubject() }] : []),
     ...(ws.has("importarPdf") ? [{ label: `${t("Importar PDF")}${dir}…`, disabled: off, action: () => ws.importPdf() }] : []),
+    { label: t("Lienzo"), disabled: ws.active?.kind !== "note", action: () => insertarLienzo() },
     { label: t("Añadir archivo…"), disabled: off, action: () => anadirArchivo() },
     { label: t("Guardar artículo (DOI/PubMed)…"), disabled: off, action: () => guardarArticulo() },
     { label: t("Capturar texto de la pantalla"), disabled: off, action: () => capturar() },
@@ -208,6 +210,7 @@ export function insertItems(view: EditorView | null): MenuItem[] {
     item(t("Bloque de código"), codeBlock, "Ctrl+Alt+C"),
     item(t("Insertar emoji…"), () => ws.insertEmoji()),
     item(t("Insertar gráfica"), grafica),
+    item(t("Insertar lienzo"), () => insertarLienzo()),
   ];
 }
 

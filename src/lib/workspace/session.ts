@@ -2,6 +2,7 @@
 import { api, type Feature, type VaultConfig } from "../api";
 import { noteTab, findNode, lastSeg, HOME } from "./util";
 import { t, tError } from "../i18n.svelte";
+import { vaciarLienzos } from "../canvas/guardado";
 import type { Workspace, SessionState } from "../workspace.svelte";
 
 export const session = {
@@ -119,6 +120,7 @@ export const session = {
       await this.flushTitle(t.id);
       if (!(await this.saveAll(t.id))) ok = false;
     }
+    if (!(await vaciarLienzos())) ok = false;
     await this.subjectSave;
     await this.favoriteSave;
     if (this.ready && this.vaultRoot && this.session() !== this.unreadSession) {

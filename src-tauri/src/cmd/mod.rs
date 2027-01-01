@@ -8,3 +8,4 @@ pub mod plugins;
 pub mod reconocer;
 pub mod semantica;
 pub mod tex;
+pub mod tinta;

@@ -2214,6 +2214,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ink-stroke-modeler-rs"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd1c3066d5abcd42e8fcfd14f76e5397b373e202b3fdf7628d269b05b889bdd6"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "inotify"
 version = "0.11.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2880,6 +2889,7 @@ dependencies = [
  "nuedu-pdf",
  "nuedu-semantica",
  "nuedu-tex",
+ "nuedu-tinta",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -2967,6 +2977,14 @@ dependencies = [
  "nuedu-descarga",
  "serde",
  "sha2",
+]
+
+[[package]]
+name = "nuedu-tinta"
+version = "1.0.0-alpha.6"
+dependencies = [
+ "ink-stroke-modeler-rs",
+ "serde",
 ]
 
 [[package]]

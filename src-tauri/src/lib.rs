@@ -391,7 +391,9 @@ pub fn run() {
             cmd::tex::tex_cancelar,
             cmd::reconocer::reconocer_modelos,
             cmd::reconocer::reconocer_vision,
-            cmd::reconocer::reconocer_ocr
+            cmd::reconocer::reconocer_ocr,
+            cmd::tinta::tinta_trazar,
+            cmd::tinta::tinta_contornos
         ])
         .run(tauri::generate_context!())
         .expect("error al arrancar la aplicación");
