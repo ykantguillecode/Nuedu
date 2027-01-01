@@ -144,7 +144,7 @@ pub fn compilar(m: &Motor, tex: &Path, salida: &Path, cancelar: &AtomicBool) -> 
     let _ = fs::remove_file(&pdf);
     let _ = fs::remove_file(&registro);
     let log = fs::File::create(&registro).map_err(fallo)?;
-    let mut orden = m.orden(tex, salida);
+    let mut orden = aislar(m, tex, salida)?;
     orden.stdin(Stdio::null()).stdout(log.try_clone().map_err(fallo)?).stderr(log);
     if let Some(dir) = tex.parent() {
         orden.current_dir(dir);
@@ -187,6 +187,69 @@ pub fn compilar(m: &Motor, tex: &Path, salida: &Path, cancelar: &AtomicBool) -> 
     }
 }
 
+/// Un `.tex` ajeno puede leer cualquier ruta absoluta: en Linux el motor corre en `bwrap` y solo ve
+/// el sistema, la carpeta del documento, la de salida y la caché de paquetes. Sin `bwrap` no se compila.
+/// La red queda abierta porque Tectonic descarga paquetes; TeX por sí solo no puede usarla.
+#[cfg(target_os = "linux")]
+fn aislar(m: &Motor, tex: &Path, salida: &Path) -> Result<Command, String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let bwrap = std::env::split_paths(&path)
+        .filter(|d| d.is_absolute())
+        .map(|d| d.join("bwrap"))
+        .find(|p| p.is_file())
+        .ok_or("Falta bubblewrap (bwrap): instálalo para compilar LaTeX aislado")?;
+    let casa = PathBuf::from(std::env::var_os("HOME").ok_or("No se pudo compilar el documento")?);
+    let cache = std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from).unwrap_or_else(|| casa.join(".cache"));
+    let paquetes = [cache.join("tectonic"), cache.join("nuedu-texmf")];
+    for dir in &paquetes {
+        fs::create_dir_all(dir).map_err(|_| "No se pudo compilar el documento")?;
+    }
+    let carpeta = tex.parent().ok_or("No se pudo compilar el documento")?;
+    let (Motor::Tectonic(binario) | Motor::Latexmk(binario)) = m;
+
+    let mut c = Command::new(bwrap);
+    c.args(["--unshare-all", "--share-net", "--die-with-parent", "--new-session", "--clearenv"]);
+    for dir in ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/etc/fonts", "/etc/ssl", "/etc/pki", "/etc/texmf", "/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/run/systemd/resolve", "/var/lib/texmf"] {
+        c.args(["--ro-bind-try", dir, dir]);
+    }
+    c.args(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
+    // TeX Live instalado fuera del sistema: `<raíz>/bin/<arquitectura>/latexmk`.
+    if let Some(raiz) = binario.ancestors().nth(3).filter(|r| binario.ancestors().nth(2) == Some(&r.join("bin")) && **r != casa && r.parent().is_some()) {
+        c.arg("--ro-bind").arg(raiz).arg(raiz);
+    }
+    c.arg("--ro-bind").arg(binario).arg(binario);
+    c.arg("--ro-bind").arg(carpeta).arg(carpeta);
+    for dir in &paquetes {
+        c.arg("--bind").arg(dir).arg(dir);
+    }
+    // Después de la carpeta del documento: la salida puede estar dentro y necesita escritura.
+    c.arg("--bind").arg(salida).arg(salida);
+    c.arg("--setenv").arg("HOME").arg(&casa);
+    c.arg("--setenv").arg("XDG_CACHE_HOME").arg(&cache);
+    c.arg("--setenv").arg("TECTONIC_CACHE_DIR").arg(&paquetes[0]);
+    c.arg("--setenv").arg("TEXMFVAR").arg(&paquetes[1]);
+    let mut rutas = std::ffi::OsString::from("/usr/bin:/bin");
+    if let Some(dir) = binario.parent() {
+        rutas.push(":");
+        rutas.push(dir);
+    }
+    c.arg("--setenv").arg("PATH").arg(rutas);
+    for clave in ["LANG", "http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"] {
+        if let Some(valor) = std::env::var_os(clave) {
+            c.arg("--setenv").arg(clave).arg(valor);
+        }
+    }
+    let orden = m.orden(tex, salida);
+    c.arg("--chdir").arg(carpeta).arg("--").arg(orden.get_program()).args(orden.get_args());
+    Ok(c)
+}
+
+// shortcut: sin aislamiento fuera de Linux (se avisa en la interfaz); usar sandbox-exec o AppContainer.
+#[cfg(not(target_os = "linux"))]
+fn aislar(m: &Motor, tex: &Path, salida: &Path) -> Result<Command, String> {
+    Ok(m.orden(tex, salida))
+}
+
 // shortcut: en Windows solo se para el proceso principal; usar un Job Object si latexmk deja hijos.
 fn matar(hijo: &mut Child) {
     #[cfg(unix)]
@@ -208,6 +271,9 @@ fn analizar(registro: &str, principal: &str) -> (Option<u32>, String) {
                 Some((Some(n.parse().ok()?), mensaje))
             });
             return con_linea.unwrap_or_else(|| (None, resto.into()));
+        }
+        if l.starts_with("bwrap: ") {
+            return (None, l.into());
         }
         if let Some(mensaje) = l.strip_prefix("! ") {
             let n = lineas.find_map(|l| l.strip_prefix("l.")?.split_whitespace().next()?.parse().ok());
@@ -261,6 +327,33 @@ mod tests {
         assert_eq!(motor_en(&dir, path), Some(Motor::Tectonic(bin.join(ejecutable("tectonic")))));
         fs::write(dir.join(ejecutable("tectonic")), "").unwrap();
         assert_eq!(motor_en(&dir, path), Some(Motor::Tectonic(dir.join(ejecutable("tectonic")))));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Un motor falso que intenta leer fuera de la carpeta del documento.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn el_motor_no_ve_fuera_de_la_carpeta_del_documento() {
+        use std::os::unix::fs::PermissionsExt;
+        // Algunos entornos de CI no permiten espacios de nombres sin privilegios.
+        if !Command::new("bwrap").args(["--ro-bind", "/", "/", "true"]).status().is_ok_and(|e| e.success()) {
+            return;
+        }
+        let dir = temporal("aislado");
+        let doc = dir.join("doc");
+        fs::create_dir_all(&doc).unwrap();
+        fs::write(dir.join("secreto.txt"), "SECRETO").unwrap();
+        fs::write(doc.join("anexo.tex"), "ANEXO").unwrap();
+        fs::write(doc.join("c.tex"), "").unwrap();
+        let motor = dir.join("tectonic");
+        let secreto = dir.join("secreto.txt");
+        // $5 es la carpeta de salida.
+        fs::write(&motor, format!("#!/bin/sh\n{{ echo %PDF; cat anexo.tex; cat '{}'; echo x > robado; }} > \"$5/c.pdf\" 2>/dev/null\nexit 0\n", secreto.display())).unwrap();
+        fs::set_permissions(&motor, fs::Permissions::from_mode(0o755)).unwrap();
+        let pdf = compilar(&Motor::Tectonic(motor), &doc.join("c.tex"), &doc.join(".nuedu"), &AtomicBool::new(false)).unwrap();
+        let texto = fs::read_to_string(pdf).unwrap();
+        assert!(texto.contains("ANEXO") && !texto.contains("SECRETO"), "{texto}");
+        assert!(!doc.join("robado").exists());
         fs::remove_dir_all(&dir).unwrap();
     }
 

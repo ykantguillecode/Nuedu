@@ -32,7 +32,7 @@
       {:else if motor}{t("Motor: {motor}", { motor })}
       {:else if motor === null}{t("Sin motor de LaTeX. Tectonic ocupa unos 25 MB.")}{/if}
     </small>
-    <small>{t("Un documento puede leer archivos de tu equipo: compila solo los de confianza.")}</small>
+    <small>{t("En Linux la compilación va aislada y solo ve la carpeta del documento. En otros sistemas, compila solo documentos de confianza.")}</small>
   </div>
   {#if bajados !== null}
     <button class="btn" onclick={() => tex.cancelar()}>{t("Cancelar")}</button>

@@ -43,6 +43,7 @@
     "linux": {
       "deb": {
         "desktopTemplate": "../packaging/linux/nuedu.desktop",
+        "depends": ["bubblewrap"],
         "recommends": ["tesseract-ocr", "tesseract-ocr-spa", "gstreamer1.0-plugins-good", "gstreamer1.0-libav"],
         "files": {
           "/usr/share/gnome-shell/search-providers/com.guille.nuedu.search-provider.ini": "../packaging/linux/com.guille.nuedu.search-provider.ini",
@@ -53,6 +54,7 @@
         "replaces": ["rsmd"]
       },
       "rpm": {
+        "depends": ["bubblewrap"],
         "desktopTemplate": "../packaging/linux/nuedu.desktop",
         "recommends": ["tesseract", "tesseract-langpack-spa", "gstreamer1-plugins-good", "gstreamer1-plugin-libav"],
         "files": {

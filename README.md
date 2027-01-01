@@ -70,7 +70,7 @@ Versión 1.0.0-alpha.6 · GPL-3.0-or-later
 
 El resultado se revisa antes de guardarlo como nota o añadirlo a la abierta.
 
-**LaTeX.** Los `.tex` se compilan a PDF con Tectonic (se puede descargar desde Ajustes) o `latexmk`. Un documento puede leer archivos del equipo: compila solo los de confianza.
+**LaTeX.** Los `.tex` se compilan a PDF con Tectonic (se puede descargar desde Ajustes) o `latexmk`. En Linux la compilación va dentro de `bubblewrap` (necesario) y solo ve la carpeta del documento y sus subcarpetas; las rutas `../` fuera de ella fallan. En Windows y macOS no hay aislamiento: compila solo documentos de confianza.
 
 **Plugins.** Se instalan desde una carpeta, corren aislados y sin red, y piden permisos. Véase [docs/PLUGINS.md](docs/PLUGINS.md).
 

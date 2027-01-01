@@ -3,7 +3,8 @@ export default {
   "Descargando… {mb} MB": "Downloading… {mb} MB",
   "Motor: {motor}": "Engine: {motor}",
   "Sin motor de LaTeX. Tectonic ocupa unos 25 MB.": "No LaTeX engine. Tectonic takes about 25 MB.",
-  "Un documento puede leer archivos de tu equipo: compila solo los de confianza.": "A document can read files on your computer: only compile ones you trust.",
+  "En Linux la compilación va aislada y solo ve la carpeta del documento. En otros sistemas, compila solo documentos de confianza.": "On Linux compilation is sandboxed and only sees the document folder. On other systems, only compile documents you trust.",
+  "Falta bubblewrap (bwrap): instálalo para compilar LaTeX aislado": "bubblewrap (bwrap) is missing: install it to compile LaTeX in a sandbox",
   "Descargar Tectonic": "Download Tectonic",
   "Ver PDF": "View PDF",
   "Ver fuente": "View source",
@@ -22,4 +23,5 @@ export default {
   "Compilación cancelada": "Compilation cancelled",
   "La compilación superó los 10 minutos": "The compilation took more than 10 minutes",
   "La compilación falló": "The compilation failed",
+  "No se pudo compilar el documento": "Could not compile the document",
 } as Record<string, string>;
