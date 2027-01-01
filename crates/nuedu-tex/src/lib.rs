@@ -209,15 +209,20 @@ fn aislar(m: &Motor, tex: &Path, salida: &Path) -> Result<Command, String> {
 
     let mut c = Command::new(bwrap);
     c.args(["--unshare-all", "--share-net", "--die-with-parent", "--new-session", "--clearenv"]);
-    for dir in ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/etc/fonts", "/etc/ssl", "/etc/pki", "/etc/texmf", "/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/run/systemd/resolve", "/var/lib/texmf"] {
+    const SISTEMA: [&str; 6] = ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt"];
+    for dir in SISTEMA.into_iter().chain(["/etc/fonts", "/etc/ssl", "/etc/pki", "/etc/texmf", "/etc/resolv.conf", "/etc/hosts", "/etc/nsswitch.conf", "/run/systemd/resolve", "/var/lib/texmf"]) {
         c.args(["--ro-bind-try", dir, dir]);
     }
     c.args(["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]);
     // TeX Live instalado fuera del sistema: `<raíz>/bin/<arquitectura>/latexmk`.
-    if let Some(raiz) = binario.ancestors().nth(3).filter(|r| binario.ancestors().nth(2) == Some(&r.join("bin")) && **r != casa && r.parent().is_some()) {
+    let raiz = binario.ancestors().nth(3).filter(|r| binario.ancestors().nth(2) == Some(&r.join("bin")) && **r != casa && r.parent().is_some());
+    if let Some(raiz) = raiz {
         c.arg("--ro-bind").arg(raiz).arg(raiz);
     }
-    c.arg("--ro-bind").arg(binario).arg(binario);
+    // Si ya se ve, no se vuelve a montar: `bwrap` no puede montar sobre un enlace simbólico.
+    if !SISTEMA.iter().any(|d| binario.starts_with(d)) && !raiz.is_some_and(|r| binario.starts_with(r)) {
+        c.arg("--ro-bind").arg(binario).arg(binario);
+    }
     c.arg("--ro-bind").arg(carpeta).arg(carpeta);
     for dir in &paquetes {
         c.arg("--bind").arg(dir).arg(dir);
@@ -354,6 +359,12 @@ mod tests {
         let texto = fs::read_to_string(pdf).unwrap();
         assert!(texto.contains("ANEXO") && !texto.contains("SECRETO"), "{texto}");
         assert!(!doc.join("robado").exists());
+        // Como TeX Live: `<raíz>/bin/<arquitectura>/latexmk` es un enlace.
+        let bin = dir.join("texlive/bin/x86_64");
+        fs::create_dir_all(&bin).unwrap();
+        fs::copy(dir.join("tectonic"), dir.join("texlive/motor.sh")).unwrap();
+        std::os::unix::fs::symlink("../../motor.sh", bin.join("tectonic")).unwrap();
+        compilar(&Motor::Tectonic(bin.join("tectonic")), &doc.join("c.tex"), &doc.join(".nuedu"), &AtomicBool::new(false)).unwrap();
         fs::remove_dir_all(&dir).unwrap();
     }
 

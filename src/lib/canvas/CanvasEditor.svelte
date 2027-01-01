@@ -1,6 +1,6 @@
 <!-- Lienzo a mano: trazos terminados en un SVG y, encima, el trazo en curso y la selección. -->
 <script lang="ts">
-  import { onDestroy, onMount, type Snippet } from "svelte";
+  import { onDestroy, onMount, untrack, type Snippet } from "svelte";
   import { api } from "../api";
   import { tinta, type Entrada, type Lapiz } from "../api/tinta";
   import { extraerTexto, revisar } from "../features/reconocer";
@@ -15,6 +15,10 @@
   import { aSvg, deSvg } from "./svg";
 
   let { path, name, version, actions, fallback }: { path: string; name: string; version: number; actions: Snippet; fallback: Snippet } = $props();
+
+  // Se fijan al montar: las props siguen a la pestaña activa y un guardado tardío iría a otra ruta.
+  const ruta = untrack(() => path);
+  const nombre = untrack(() => name);
 
   const COLORES = [["#1a1a1a", t("Negro")], ["#c62828", t("Rojo")], ["#1565c0", t("Azul")], ["#2e7d32", t("Verde")]];
   const GROSORES = [[3, t("Fino")], [6, t("Medio")], [12, t("Grueso")]] as const;
@@ -71,16 +75,16 @@
   async function montar() {
     await ws.run(async () => {
       // Puede quedar sin escribir lo de antes: entonces se sigue con ello.
-      const previo = cuadernos.get(path);
+      const previo = cuadernos.get(ruta);
       const limpio = previo ? await previo.vaciar() : true;
-      cuaderno = previo && !limpio ? previo : new Cuaderno(await api.read(path), (esperado, svg) => api.saveNote(path, esperado, svg));
+      cuaderno = previo && !limpio ? previo : new Cuaderno(await api.read(ruta), (esperado, svg) => api.saveNote(ruta, esperado, svg));
       cuaderno.avisar = (e) => {
         if (e === undefined) conflicto = true;
-        else ws.fail(t("No se pudo guardar «{nombre}»: {error}", { nombre: name, error: tError(e) }));
+        else ws.fail(t("No se pudo guardar «{nombre}»: {error}", { nombre, error: tError(e) }));
       };
       conflicto = cuaderno.conflicto !== null;
       if (!(await cargar(cuaderno.pendiente ?? cuaderno.disco))) return;
-      cuadernos.set(path, cuaderno);
+      cuadernos.set(ruta, cuaderno);
       estado = "listo";
     });
     if (estado === "leyendo") estado = "imagen";
@@ -104,7 +108,7 @@
     if (gesto?.tipo === "trazo") descartar(gesto.vivo);
     // Si no se puede escribir, se queda en `cuadernos` y cerrar la ventana avisa.
     const c = cuaderno;
-    void c?.vaciar().then((ok) => { if (ok && cuadernos.get(path) === c) cuadernos.delete(path); });
+    void c?.vaciar().then((ok) => { if (ok && cuadernos.get(ruta) === c) cuadernos.delete(ruta); });
   });
 
   // Cambios hechos fuera: se recarga si no hay nada pendiente (si lo hay, guardar dará conflicto).
@@ -113,7 +117,7 @@
     if (estado !== "listo") return;
     const libre = () => cuaderno.pendiente === null && !enCurso.size;
     if (!libre()) return;
-    void api.read(path).then(async (svg) => {
+    void api.read(ruta).then(async (svg) => {
       if (svg === cuaderno.disco || !libre()) return;
       cuaderno.disco = svg;
       if (!(await cargar(svg))) estado = "imagen";
@@ -141,7 +145,7 @@
 
   async function aTexto() {
     leyendo = true;
-    await extraerTexto(zona(), path);
+    await extraerTexto(zona(), ruta);
     leyendo = false;
   }
 
@@ -155,7 +159,7 @@
     try {
       const texto = aGrafica(grafica.trazos, grafica.ejes, rango);
       grafica = null;
-      void revisar({ titulo: t("Gráfica del lienzo"), texto, lienzo: path });
+      void revisar({ titulo: t("Gráfica del lienzo"), texto, lienzo: ruta });
     } catch (e) {
       ws.fail(tError(e));
     }

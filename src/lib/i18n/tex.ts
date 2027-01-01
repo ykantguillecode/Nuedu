@@ -19,6 +19,7 @@ export default {
   "No se pudo compilar": "Could not compile",
   "No se pudo descomprimir Tectonic": "Could not unpack Tectonic",
   "El archivo no es un documento LaTeX": "The file is not a LaTeX document",
+  "Este sistema no aísla la compilación: pulsa «Recompilar» si confías en el documento": "This system does not sandbox compilation: press “Recompile” if you trust the document",
   "No hay ningún motor de LaTeX": "There is no LaTeX engine",
   "Compilación cancelada": "Compilation cancelled",
   "La compilación superó los 10 minutos": "The compilation took more than 10 minutes",

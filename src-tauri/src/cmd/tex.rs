@@ -53,6 +53,10 @@ pub fn tex_compilar(app: AppHandle, path: String, forzar: bool, s: St) -> Result
     let salida = nuedu_tex::carpeta(&v.root, &v.rel(&tex));
     let mut pdf = nuedu_tex::pdf_de(&tex, &salida);
     if forzar || !nuedu_tex::al_dia(&tex, &pdf) {
+        // Sin aislamiento no basta con abrir el archivo: hace falta pedirlo.
+        if !cfg!(target_os = "linux") && !forzar {
+            return Err(Fallo::from("Este sistema no aísla la compilación: pulsa «Recompilar» si confías en el documento".to_string()));
+        }
         let motor = nuedu_tex::motor(&dir(&app)?).ok_or_else(|| "No hay ningún motor de LaTeX".to_string())?;
         // Un `.nuedu` que sea un enlace hacia fuera no recibe la salida.
         std::fs::create_dir_all(&salida).map_err(|_| "No se pudo compilar".to_string())?;
