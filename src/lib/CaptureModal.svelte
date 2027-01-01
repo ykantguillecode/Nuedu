@@ -1,8 +1,9 @@
 <script lang="ts">
-  // Guardar un texto (selección, enlace u OCR): nota nueva o añadido a la nota abierta.
+  // Guardar un texto (selección, enlace, OCR o lienzo): nota nueva o añadido a la nota abierta.
   import { api, type Node } from "./api";
   import { editFm } from "./frontmatter";
   import { t, tError } from "./i18n.svelte";
+  import { relativeSrc } from "./images";
   import Select from "./Select.svelte";
   import { sanitizeName, ws } from "./workspace.svelte";
 
@@ -48,7 +49,11 @@
   });
 
   const close = () => (ws.capture = null);
-  const cuerpo = () => texto.trim() + (ws.capture?.fuente ? `\n\n${t("Fuente")}: <${ws.capture.fuente}>` : "");
+  /** `nota` es la ruta donde va: de ella depende el enlace al lienzo. */
+  const cuerpo = (nota: string) =>
+    texto.trim() +
+    (ws.capture?.fuente ? `\n\n${t("Fuente")}: <${ws.capture.fuente}>` : "") +
+    (ws.capture?.lienzo ? `\n\n![](${relativeSrc(nota, ws.capture.lienzo)})` : "");
 
   async function create() {
     if (busy) return;
@@ -56,7 +61,7 @@
     try {
       const title = sanitizeName(titulo) || t("Nota");
       const fm = asignatura ? editFm("", "asignatura", asignatura)?.insert : undefined;
-      const path = await api.noteAdd(dir, title, `${fm ? `${fm}\n` : ""}# ${title}\n\n${cuerpo()}\n`);
+      const path = await api.noteAdd(dir, title, `${fm ? `${fm}\n` : ""}# ${title}\n\n${cuerpo(`${dir}/nota.md`)}\n`);
       close();
       await ws.refresh();
       ws.expanded[dir] = true;
@@ -70,7 +75,7 @@
   async function append() {
     const tab = abierta;
     if (!tab || busy) return;
-    const add = `\n\n${cuerpo()}\n`;
+    const add = `\n\n${cuerpo(tab.path)}\n`;
     close();
     const view = tab.id === ws.activeId ? ws.view : null;
     if (view) {
@@ -86,7 +91,7 @@
 <dialog bind:this={el} aria-labelledby="capture-title" oncancel={(e) => { e.preventDefault(); close(); }}>
   {#if ws.capture}
     <h3 id="capture-title">{t("Guardar texto")}</h3>
-    {#if ws.capture.aviso}<p>{ws.capture.aviso}</p>{/if}
+    {#if ws.capture.aviso}<p class="aviso">{ws.capture.aviso}</p>{/if}
     {#if ws.capture.fuente}<p class="fuente">{t("Fuente")}: {ws.capture.fuente}</p>{/if}
     <input bind:value={titulo} aria-label={t("Título")} placeholder={t("Título")} autocomplete="off" />
     <textarea bind:value={texto} aria-label={t("Texto")} rows="10"></textarea>
@@ -118,6 +123,7 @@
   input:focus, textarea:focus { outline: none; border-color: var(--accent); }
   p { margin: 8px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
   .fuente { overflow-wrap: anywhere; }
+  .aviso { white-space: pre-line; overflow-wrap: anywhere; }
   .error { color: var(--danger); }
   .fields { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px 14px; margin-top: 12px; font-size: 13px; }
   .btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }

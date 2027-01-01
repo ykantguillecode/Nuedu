@@ -58,6 +58,20 @@ Versión 1.0.0-alpha.6 · GPL-3.0-or-later
 
 **OCR de una zona.** «Capturar texto de la pantalla» reconoce una región y deja guardarla como nota. En Linux usa el portal de capturas y `tesseract` (con `tesseract-ocr-spa` para los acentos); en Windows y macOS, el OCR del sistema.
 
+**Búsqueda por significado y etiquetas.** Con un modelo de unos 268 MB que se descarga desde Ajustes > Herramientas locales, la búsqueda añade notas parecidas y las propiedades sugieren etiquetas. Todo se calcula en el equipo.
+
+**Vídeo, audio y PDF en las notas.** `![](clase.mp4)` muestra un reproductor (admite `|300` y `#t=`) y `![](tema.pdf#page=3)` la página del PDF.
+
+**Lienzo.** «Insertar lienzo» abre una hoja para dibujar a mano, con lápiz, borrador, selección y zoom; se guarda como SVG en `adjuntos/`. La presión del lápiz está sin probar con hardware.
+
+**Del lienzo a la nota.** De la selección (o de todo el lienzo):
+- «Crear gráfica» convierte ejes y curvas dibujados en un bloque `grafica`, solo con geometría. Si no reconoce los ejes, se marca su zona con un rectángulo.
+- «Pasar a texto» usa un modelo de visión que ya tengas en este equipo (API compatible con OpenAI, por ejemplo Ollama), solo en `localhost`; Nuedu no lo instala. Sin él usa el OCR, que lee mal la letra a mano. Aún no se ha probado con ningún modelo real.
+
+El resultado se revisa antes de guardarlo como nota o añadirlo a la abierta.
+
+**LaTeX.** Los `.tex` se compilan a PDF con Tectonic (se puede descargar desde Ajustes) o `latexmk`. Un documento puede leer archivos del equipo: compila solo los de confianza.
+
 **Plugins.** Se instalan desde una carpeta, corren aislados y sin red, y piden permisos. Véase [docs/PLUGINS.md](docs/PLUGINS.md).
 
 **Importar y exportar.**
@@ -98,7 +112,7 @@ etiquetas: [herencia, mendel]
 
 ## Red
 
-Nuedu no sincroniza ni envía telemetría. «Guardar artículo» consulta doi.org y PubMed al pulsar «Buscar». Las imágenes remotas que pongas en una nota se cargan de su servidor.
+Nuedu no sincroniza ni envía telemetría. «Guardar artículo» consulta doi.org y PubMed al pulsar «Buscar». El modelo de búsqueda (huggingface.co) y Tectonic (GitHub) se descargan solo al pedirlo, y Tectonic baja paquetes al compilar por primera vez. El modelo de visión solo puede estar en este equipo. Las imágenes remotas que pongas en una nota se cargan de su servidor.
 
 ## Integración con el sistema
 
@@ -161,7 +175,11 @@ cargo clippy --workspace --all-targets
 - `crates/nuedu-core/`: lógica de bóveda sin Tauri (vault, index, frontmatter, subjects, config, tarjetas, repaso y exámenes).
 - `crates/nuedu-pdf/`: texto y visor de PDF.
 - `crates/nuedu-papers/`: DOI y PubMed.
-- `crates/nuedu-ocr/`: captura y OCR.
+- `crates/nuedu-ocr/`: captura, OCR y modelo de visión local.
+- `crates/nuedu-semantica/`: búsqueda por significado y etiquetas.
+- `crates/nuedu-tinta/`: trazo del lienzo.
+- `crates/nuedu-tex/`: compilación de LaTeX.
+- `crates/nuedu-descarga/`: descargas verificadas.
 - `packaging/linux/`: ficheros que instalan deb y rpm.
 - [docs/PARIDAD.md](docs/PARIDAD.md): comparativa con Notion y Obsidian y plan de paridad.
 

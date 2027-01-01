@@ -14,7 +14,9 @@ App de escritorio para estudiantes (Tauri 2 + Svelte 5 + CodeMirror 6, licencia 
 - `src-tauri/src/cmd/`: comandos por módulo. `entrada.rs` (argv, segunda instancia, `nuedu://`), `integracion/` (menús del sistema), `busqueda_dbus.rs` (KRunner y GNOME, `--servicio-busqueda`), `media.rs` (servidor local de vídeo y audio), `plugins.rs`.
 - `crates/nuedu-core`: lógica de bóveda sin Tauri (vault, index, frontmatter, subjects, config, cards, review, exam).
 - `crates/nuedu-pdf`: texto y visor de PDF.
-- `crates/nuedu-papers` (DOI y PubMed) y `crates/nuedu-ocr` (captura y OCR).
+- `crates/nuedu-papers` (DOI y PubMed) y `crates/nuedu-ocr` (captura, OCR y modelo de visión, solo en loopback).
+- `crates/nuedu-semantica` (búsqueda por significado y etiquetas), `crates/nuedu-tinta` (trazo del lienzo, portado de Rnote), `crates/nuedu-tex` (LaTeX) y `crates/nuedu-descarga` (descargas con hash).
+- Lienzo: `src/lib/canvas/` (editor, SVG, `boceto.ts` de boceto a gráfica). Reconocimiento: `features/reconocer.ts`, `cmd/reconocer.rs`. Multimedia en notas: `src/lib/blocks.ts`.
 - `packaging/linux`: ficheros que instalan deb y rpm.
 - `.github/workflows`: `ci.yml` (cada push y PR) y `release.yml` (etiquetas).
 - `docs/PARIDAD.md`: comparativa con Notion y Obsidian y plan de paridad.

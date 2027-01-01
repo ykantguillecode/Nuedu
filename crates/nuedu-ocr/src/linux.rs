@@ -2,9 +2,12 @@
 use crate::Texto;
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU32, Ordering};
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
@@ -22,6 +25,23 @@ pub fn capturar_y_leer(idiomas: &[&str]) -> Result<Option<Texto>, String> {
     let texto = leer(&png, idiomas, &instalados);
     let _ = std::fs::remove_file(&png);
     texto.map(Some)
+}
+
+pub fn leer_imagen(png: &[u8], idiomas: &[&str]) -> Result<Texto, String> {
+    let instalados = instalados()?;
+    static N: AtomicU32 = AtomicU32::new(0);
+    let ruta = std::env::temp_dir().join(format!("nuedu-lienzo-{}-{}.png", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    // Fichero nuevo y solo del usuario: /tmp es compartido.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&ruta)
+        .and_then(|mut f| f.write_all(png))
+        .map_err(|_| FALLO_OCR.to_string())?;
+    let texto = leer(&ruta, idiomas, &instalados);
+    let _ = std::fs::remove_file(&ruta);
+    texto
 }
 
 fn capturar() -> zbus::Result<Option<PathBuf>> {

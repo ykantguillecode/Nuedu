@@ -3,11 +3,13 @@
   import { onDestroy, onMount, type Snippet } from "svelte";
   import { api } from "../api";
   import { tinta, type Entrada, type Lapiz } from "../api/tinta";
+  import { extraerTexto, revisar } from "../features/reconocer";
   import { t, tError } from "../i18n.svelte";
   import Icon from "../Icon.svelte";
   import ImageViewer from "../viewers/ImageViewer.svelte";
   import { viewerFocus } from "../actions";
   import { ws } from "../workspace.svelte";
+  import { aGrafica, ejes, type Ejes } from "./boceto";
   import { Cuaderno, cuadernos } from "./guardado";
   import { anotar, dentro, deshacer, historia, limites, mover, rehacer, tocados, type Caja, type Trazo } from "./model";
   import { aSvg, deSvg } from "./svg";
@@ -24,6 +26,7 @@
     | { tipo: "trazo"; vivo: Vivo; t0: number }
     | { tipo: "borrar"; antes: Trazo[] }
     | { tipo: "caja"; caja: Caja }
+    | { tipo: "ejes"; caja: Caja }
     | { tipo: "mover"; x: number; y: number; dx: number; dy: number };
 
   let estado = $state<"leyendo" | "listo" | "imagen">("leyendo");
@@ -38,6 +41,10 @@
   let zoom = $state(1);
   let conflicto = $state(false);
   let sinPresion = $state(false);
+  let leyendo = $state(false);
+  /** Gráfica a medio hacer: los trazos elegidos y sus ejes, si se ven. */
+  let grafica = $state.raw<{ trazos: Trazo[]; ejes: Ejes | null } | null>(null);
+  let rango = $state({ xmin: 0, xmax: 10, ymin: 0, ymax: 10 });
   let stage = $state<HTMLDivElement>();
   let hoja = $state<HTMLDivElement>();
   let cuaderno: Cuaderno;
@@ -129,6 +136,31 @@
     guardar();
   }
 
+  /** La selección o, sin ella, todo el lienzo. */
+  const zona = () => (elegidos.size ? h.trazos.filter((x) => elegidos.has(x)) : h.trazos);
+
+  async function aTexto() {
+    leyendo = true;
+    await extraerTexto(zona(), path);
+    leyendo = false;
+  }
+
+  function pedirGrafica() {
+    const trazos = zona();
+    grafica = { trazos, ejes: ejes(trazos) };
+  }
+
+  function crearGrafica() {
+    if (!grafica?.ejes) return;
+    try {
+      const texto = aGrafica(grafica.trazos, grafica.ejes, rango);
+      grafica = null;
+      void revisar({ titulo: t("Gráfica del lienzo"), texto, lienzo: path });
+    } catch (e) {
+      ws.fail(tError(e));
+    }
+  }
+
   const borrarElegidos = () => { if (elegidos.size) aplicar(h.trazos.filter((x) => !elegidos.has(x))); };
 
   /** Añade un paso a la cola que `vaciar` espera antes de escribir. */
@@ -205,6 +237,7 @@
     puntero = e.pointerId;
     const [x, y] = aHoja(e);
     if (e.pointerType === "touch") gesto = { tipo: "dedo", x: e.clientX, y: e.clientY };
+    else if (grafica) gesto = { tipo: "ejes", caja: { x1: x, y1: y, x2: x, y2: y } };
     else if (herramienta === "borrador" || e.button === 5 || lapiz.borrador) {
       gesto = { tipo: "borrar", antes: h.trazos };
       borrar([x, y]);
@@ -245,7 +278,7 @@
       for (const c of eventos) borrar(aHoja(c));
     } else {
       const [x, y] = aHoja(e);
-      gesto = g.tipo === "caja" ? { tipo: "caja", caja: { ...g.caja, x2: x, y2: y } } : { ...g, dx: x - g.x, dy: y - g.y };
+      gesto = g.tipo === "mover" ? { ...g, dx: x - g.x, dy: y - g.y } : { tipo: g.tipo, caja: { ...g.caja, x2: x, y2: y } };
     }
   }
 
@@ -265,6 +298,14 @@
       h = { ...h, trazos: g.antes };
       aplicar(quedan);
     } else if (g.tipo === "caja") elegidos = dentro(h.trazos, g.caja);
+    else if (g.tipo === "ejes") {
+      const { x1, y1, x2, y2 } = g.caja;
+      // Un toque sin arrastrar no borra los ejes que había.
+      if (grafica && Math.abs(x2 - x1) > 20 && Math.abs(y2 - y1) > 20) {
+        const marcados = { izq: Math.min(x1, x2), der: Math.max(x1, x2), arriba: Math.min(y1, y2), abajo: Math.max(y1, y2) };
+        grafica = { ...grafica, ejes: { ...marcados, trazos: ejes(grafica.trazos)?.trazos } };
+      }
+    }
     else if (g.tipo === "mover" && (g.dx || g.dy)) {
       const cuales = elegidos;
       encolar(async () => {
@@ -289,6 +330,8 @@
   const setZoom = (z: number) => (zoom = Math.min(8, Math.max(0.25, z)));
 
   function onkeydown(e: KeyboardEvent) {
+    // Al escribir los valores de los ejes, las teclas son del campo.
+    if (e.target instanceof HTMLInputElement) return;
     const k = e.key.toLowerCase();
     if ((e.ctrlKey || e.metaKey) && (k === "z" || k === "y")) paso(k === "y" || e.shiftKey ? rehacer : deshacer);
     else if (e.key === "Delete" || e.key === "Backspace") borrarElegidos();
@@ -317,7 +360,7 @@
   <div class="viewer" {onkeydown}>
     <div class="vbar">
       {#each HERRAMIENTAS as [id, icono, nombre] (id)}
-        <button class="icon-btn" class:on={herramienta === id} title={nombre} aria-label={nombre} aria-pressed={herramienta === id} onclick={() => { herramienta = id; elegidos = new Set(); }}><Icon name={icono} size={16} /></button>
+        <button class="icon-btn" class:on={herramienta === id} title={nombre} aria-label={nombre} aria-pressed={herramienta === id} onclick={() => { herramienta = id; elegidos = new Set(); grafica = null; }}><Icon name={icono} size={16} /></button>
       {/each}
       {#each COLORES as [valor, nombre] (valor)}
         <button class="icon-btn" class:on={color === valor} title={nombre} aria-label={nombre} aria-pressed={color === valor} onclick={() => (color = valor)}><span class="muestra" style:background={valor}></span></button>
@@ -330,6 +373,8 @@
       {#if elegidos.size}
         <button class="icon-btn" title={t("Borrar selección")} aria-label={t("Borrar selección")} onclick={borrarElegidos}><Icon name="trash" size={16} /></button>
       {/if}
+      <button class="btn" disabled={leyendo || !h.trazos.length} onclick={aTexto}>{leyendo ? t("Leyendo…") : t("Pasar a texto")}</button>
+      <button class="btn" disabled={!h.trazos.length} onclick={pedirGrafica}>{t("Crear gráfica")}</button>
       {#if sinPresion}<span>{t("Sin presión del lápiz: grosor fijo")}</span>{/if}
       <span class="grow"></span>
       <button class="icon-btn" title={t("Alejar")} aria-label={t("Alejar")} onclick={() => setZoom(zoom / 1.25)}><Icon name="minus" size={16} /></button>
@@ -344,6 +389,17 @@
         <button class="btn" onclick={() => resolver(false)}>{t("Sobrescribir")}</button>
       </div>
     {/if}
+    {#if grafica}
+      <div class="vbar ejes" role="group" aria-label={t("Crear gráfica")}>
+        <span class="grow" role="status">{grafica.ejes ? t("Ejes detectados; si no son esos, arrastra un rectángulo sobre la zona de la gráfica.") : t("No se ven ejes claros: arrastra un rectángulo de una punta de los ejes a la otra.")}</span>
+        <label>{t("X desde")} <input type="number" step="any" bind:value={rango.xmin} /></label>
+        <label>{t("hasta")} <input type="number" step="any" bind:value={rango.xmax} /></label>
+        <label>{t("Y desde")} <input type="number" step="any" bind:value={rango.ymin} /></label>
+        <label>{t("hasta")} <input type="number" step="any" bind:value={rango.ymax} /></label>
+        <button class="btn" disabled={!grafica.ejes} onclick={crearGrafica}>{t("Crear")}</button>
+        <button class="btn" onclick={() => (grafica = null)}>{t("Cancelar")}</button>
+      </div>
+    {/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div class="stage" role="region" aria-label={t("Lienzo")} tabindex="0" bind:this={stage} {onwheel} use:viewerFocus>
       <div class="hoja" bind:this={hoja} style:width="{tam.ancho * zoom}px" style:height="{tam.alto * zoom}px" {onpointerdown} {onpointermove} {onpointerup} {onpointercancel}>
@@ -354,6 +410,10 @@
         </svg>
         <svg viewBox="0 0 {tam.ancho} {tam.alto}" aria-hidden="true">
           {#each vivos as v, i (i)}<path d={v.d} fill={v.color} />{/each}
+          {#if grafica && (gesto?.tipo === "ejes" || grafica.ejes)}
+            {@const c = gesto?.tipo === "ejes" ? gesto.caja : { x1: grafica.ejes!.izq, y1: grafica.ejes!.arriba, x2: grafica.ejes!.der, y2: grafica.ejes!.abajo }}
+            <rect class="marco" x={Math.min(c.x1, c.x2)} y={Math.min(c.y1, c.y2)} width={Math.abs(c.x2 - c.x1)} height={Math.abs(c.y2 - c.y1)} />
+          {/if}
           {#if gesto?.tipo === "caja"}
             <rect class="marco" x={Math.min(gesto.caja.x1, gesto.caja.x2)} y={Math.min(gesto.caja.y1, gesto.caja.y2)} width={Math.abs(gesto.caja.x2 - gesto.caja.x1)} height={Math.abs(gesto.caja.y2 - gesto.caja.y1)} />
           {:else if marco}
@@ -368,6 +428,8 @@
 <style>
   .viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .stage { display: flex; padding: 16px; }
+  .ejes { flex-wrap: wrap; height: auto; }
+  .ejes input { width: 70px; }
   .hoja { position: relative; margin: auto; flex-shrink: 0; background: #fff; box-shadow: 0 2px 12px var(--shadow); touch-action: none; user-select: none; cursor: crosshair; }
   svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   .muestra { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--field-border); }

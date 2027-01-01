@@ -71,7 +71,7 @@ export class Workspace {
   /** Diálogos que esperan a que se conteste el actual. */
   dialogQueue: Dialog[] = [];
   /** Texto por guardar: abre `CaptureModal`. */
-  capture = $state<{ titulo: string; texto: string; fuente?: string; aviso?: string | null } | null>(null);
+  capture = $state<{ titulo: string; texto: string; fuente?: string; aviso?: string | null; lienzo?: string } | null>(null);
   /** Abre `PaperModal`, con la carpeta de destino. */
   paper = $state<{ dir: string | null } | null>(null);
   /** Última pestaña de nota activa (para insertar desde el visor). */

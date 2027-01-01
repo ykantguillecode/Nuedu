@@ -6,8 +6,10 @@ use windows::ApplicationModel::DataTransfer::{Clipboard, StandardDataFormats};
 use windows::Globalization::Language;
 use windows::Graphics::Imaging::BitmapDecoder;
 use windows::Media::Ocr::OcrEngine;
-use windows::Storage::Streams::{DataReader, IRandomAccessStreamWithContentType};
-use windows::core::{HSTRING, Result as WinResult};
+use windows::Storage::Streams::{
+    DataReader, DataWriter, IRandomAccessStream, IRandomAccessStreamWithContentType, InMemoryRandomAccessStream,
+};
+use windows::core::{HSTRING, Interface, Result as WinResult};
 
 const SIN_CAPTURA: &str = "No se pudo capturar la pantalla";
 const FALLO_OCR: &str = "No se pudo leer el texto de la imagen";
@@ -27,7 +29,7 @@ pub fn capturar_y_leer(idiomas: &[&str]) -> Result<Option<Texto>, String> {
         let Ok(ahora) = bytes(&flujo) else { continue };
         if antes.as_ref() != Some(&ahora) {
             return imagen()
-                .and_then(|s| leer(&s, idiomas))
+                .and_then(|s| leer(&s.cast()?, idiomas))
                 .map(Some)
                 .map_err(|_| FALLO_OCR.to_string());
         }
@@ -51,7 +53,21 @@ fn bytes(flujo: &IRandomAccessStreamWithContentType) -> WinResult<Vec<u8>> {
     Ok(out)
 }
 
-fn leer(flujo: &IRandomAccessStreamWithContentType, idiomas: &[&str]) -> WinResult<Texto> {
+pub fn leer_imagen(png: &[u8], idiomas: &[&str]) -> Result<Texto, String> {
+    let leido = || -> WinResult<Texto> {
+        let flujo = InMemoryRandomAccessStream::new()?;
+        let escritor = DataWriter::CreateDataWriter(&flujo)?;
+        escritor.WriteBytes(png)?;
+        escritor.StoreAsync()?.join()?;
+        escritor.DetachStream()?;
+        flujo.Seek(0)?;
+        leer(&flujo.cast()?, idiomas)
+    };
+    // El aviso del recorte habla del portapapeles: aquí no aplica.
+    leido().map(|t| Texto { aviso: None, ..t }).map_err(|_| FALLO_OCR.to_string())
+}
+
+fn leer(flujo: &IRandomAccessStream, idiomas: &[&str]) -> WinResult<Texto> {
     let mapa = BitmapDecoder::CreateAsync(flujo)?.join()?.GetSoftwareBitmapAsync()?.join()?;
     let mut motor = None;
     let mut espanol = false;
