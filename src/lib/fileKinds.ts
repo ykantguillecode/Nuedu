@@ -1,9 +1,10 @@
 // Qué es cada archivo, por su extensión.
-export type FileKind = "note" | "pdf" | "image" | "video" | "audio" | "other";
+export type FileKind = "note" | "pdf" | "image" | "video" | "audio" | "tex" | "other";
 
 const KINDS: [FileKind, RegExp][] = [
   ["note", /\.md$/i],
   ["pdf", /\.pdf$/i],
+  ["tex", /\.tex$/i],
   ["image", /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i],
   // Las mismas que sirve `media.rs`.
   ["video", /\.(mp4|m4v|webm|ogv|mov|mkv)$/i],
@@ -17,7 +18,7 @@ export const isNote = (path: string) => kindOf(path) === "note";
 export const isExecutable = (path: string) =>
   /\.(exe|bat|cmd|com|ps1|psm1|vbs|vbe|js|jse|wsf|msi|msc|lnk|scr|pif|cpl|hta|reg|jar|desktop|sh|run|bin|app|appimage|command|py|pyw|url|scf|ws|wsh|msp|application|appref-ms|chm|terminal|tool|workflow|pkg)$/i.test(path);
 
-export const ICONS = { note: "note", pdf: "pdf", image: "image", video: "monitor", audio: "file", other: "file" } as const;
+export const ICONS = { note: "note", pdf: "pdf", image: "image", video: "monitor", audio: "file", tex: "sigma", other: "file" } as const;
 
 /** Segundos como `m:ss` u `h:mm:ss`. */
 export function clock(seconds: number): string {

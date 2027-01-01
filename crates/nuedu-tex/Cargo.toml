@@ -1,0 +1,10 @@
+[package]
+name = "nuedu-tex"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nuedu-descarga = { path = "../nuedu-descarga" }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"

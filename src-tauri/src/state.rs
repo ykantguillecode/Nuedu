@@ -1,8 +1,9 @@
 //! Estado compartido por los comandos.
-use std::sync::Mutex;
+use std::sync::{Mutex, atomic::AtomicBool};
 
 use notify::RecommendedWatcher;
 use nuedu_core::{index::Index, vault::Vault};
+use nuedu_semantica::Motor;
 use tauri::State;
 
 #[derive(Default)]
@@ -14,6 +15,13 @@ pub(crate) struct AppState {
     /// Serializa las lecturas-modificaciones de subjects.json.
     pub subjects: Mutex<()>,
     pub watcher: Mutex<Option<RecommendedWatcher>>,
+    /// Se carga en la primera búsqueda.
+    pub semantica: Mutex<Option<Motor>>,
+    #[allow(dead_code)] // hasta que exista la descarga del modelo
+    pub semantica_cancelar: AtomicBool,
+    /// Cancela la descarga o la compilación en curso.
+    #[allow(dead_code)] // hasta que exista la compilación
+    pub tex_cancelar: AtomicBool,
 }
 
 impl AppState {

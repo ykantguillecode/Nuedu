@@ -1,0 +1,11 @@
+[package]
+name = "nuedu-semantica"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+model2vec-rs = { version = "0.6", default-features = false, features = ["local-only", "fancy-regex"] }
+nuedu-core = { path = "../nuedu-core" }
+nuedu-descarga = { path = "../nuedu-descarga" }
+serde = { version = "1", features = ["derive"] }
