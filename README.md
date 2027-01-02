@@ -1,196 +1,208 @@
-# Nuedu
+<div align="center">
 
-> **Markdown notes for students, organised by subject and exam, stored as plain files on your disk.**
+<img src="src-tauri/icons/128x128.png" alt="Nuedu logo" width="128">
 
-**[⬇ Download the latest release](https://github.com/ykantguillecode/Nuedu/releases/latest)** · Alpha. Linux, Windows and macOS; only Linux is used daily.
+<h1 align="center">Nuedu</h1>
+
+<p>Markdown notes for students, organised by subject and exam, stored as plain files on your disk.</p>
+
+<p>
+<a href="https://github.com/ykantguillecode/Nuedu/actions/workflows/ci.yml"><img src="https://github.com/ykantguillecode/Nuedu/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://github.com/ykantguillecode/Nuedu/releases"><img src="https://img.shields.io/github/v/release/ykantguillecode/Nuedu?include_prereleases" alt="Latest release"></a>
+<a href="LICENSE"><img src="https://img.shields.io/github/license/ykantguillecode/Nuedu" alt="License"></a>
+</p>
+
+</div>
 
 <p align="center"><img src="docs/screenshot.png" alt="Nuedu showing a note with a formula, a table and a chart" width="800"></p>
 
-Aplicación de escritorio para estudiantes: organiza los apuntes por asignatura y parcial, y los escribe en Markdown. Todo se guarda en una carpeta de tu disco. No hay cuenta, ni sincronización, ni nube.
+## Features
 
-Las funciones descritas aquí son las de la rama actual; la última versión publicada puede no tenerlas todas.
+A desktop app for students: it organises notes by subject and term exam (*parcial*), written in Markdown. Everything is saved in a folder on your disk. There is no account, no sync and no cloud.
 
-Versión 1.0.0-alpha.7 · GPL-3.0-or-later
+- A **vault** is an ordinary folder of `.md` files. Nuedu has no format of its own.
+- Each subject can have **term exams** (or terms, or topics, depending on your studies).
+- What Nuedu adds to a note (subject, term exam, font) goes in the YAML frontmatter.
 
-## Qué es
+**Subjects and term exams.** A subjects view with a card for each (teacher, credits, semester, description) and its dated term exams. A note's subject comes from its frontmatter and, failing that, from its folder. Renaming a subject keeps the old name as an alias and does not rewrite the notes.
 
-- Una **bóveda** es una carpeta normal con archivos `.md`. Nuedu no usa un formato propio.
-- Cada asignatura puede tener **parciales** (o trimestres o temas, según tus estudios).
-- Lo que Nuedu añade a una nota (asignatura, parcial, fuente) va en el frontmatter YAML.
+**Setup wizard.** Opens if the vault has no `.nuedu/config.json`. Four steps: studies (University, High school or Self-study), detected subjects, writing (Inter Display or serif, size and width) and features. Everything can be changed later in Settings (File > Settings or Ctrl+,), which also holds system integration, plugins and shortcuts; each change applies immediately. Turning a feature off hides its button, shortcut and menu; it deletes no data.
 
-## Funciones
+**Window and menus.** Custom title bar with the File, Edit, Insert, Format, Study, View and Help menus (F10 or Alt). macOS keeps its native buttons.
 
-**Asignaturas y parciales.** Vista de asignaturas con su ficha (profesor, créditos, cuatrimestre, descripción) y sus parciales con fecha. La asignatura de una nota sale de su frontmatter y, si falta, de su carpeta. Renombrar una asignatura guarda el nombre anterior como alias y no reescribe las notas.
-
-**Asistente de configuración.** Se abre si la bóveda no tiene `.nuedu/config.json`. Cuatro pasos: estudios (Universidad, Instituto o Por libre), asignaturas detectadas, escritura (Inter Display o serif, tamaño y ancho) y funciones. Después todo se cambia en Ajustes (Archivo > Ajustes o Ctrl+,), donde están también la integración con el sistema, los plugins y los atajos; cada cambio se aplica al momento. Desactivar una función oculta su botón, atajo y menú; no borra datos.
-
-**Ventana y menús.** Barra de título propia con los menús Archivo, Edición, Insertar, Formato, Estudio, Ver y Ayuda (F10 o Alt). En macOS se mantienen los botones nativos.
-
-**Apariencia e idioma.** Tema claro, oscuro o el del sistema (por defecto, y cambia en vivo). Interfaz en español de España o en inglés; por defecto, español si el sistema está en español e inglés en los demás casos. Se eligen en Ajustes > General, en el menú Ver o en el primer paso del asistente, se aplican sin reiniciar y son preferencias de la aplicación, no de la bóveda. Los datos (claves del frontmatter, bloques `grafica`, `.nuedu`) no se traducen. El PDF y el HTML exportados son siempre claros y usan el idioma elegido.
+**Appearance and language.** Light, dark or system theme (the default, and it follows changes live). Interface in Spanish (Spain) or English; by default Spanish if the system is in Spanish and English otherwise. Chosen in Settings > General, in the View menu or in the first wizard step, applied without restarting, and stored as app preferences, not vault settings. Data (frontmatter keys, `grafica` blocks, `.nuedu`) is not translated. Exported PDF and HTML are always light and use the chosen language.
 
 **Editor.**
-- Vista previa en línea: los marcadores se ocultan fuera de la línea del cursor.
-- Tablas editables en la propia vista, con anchos guardados en `<!-- cols: ... -->`.
-- Fórmulas LaTeX con KaTeX: `$...$` en línea y `$$...$$` en bloque.
-- Imágenes: `![texto|300](adjuntos/foto.png)`, donde el número es el ancho en píxeles. Las imágenes pegadas se guardan en `adjuntos/`.
-- Gráficas con un bloque `grafica`:
+- Inline preview: markers are hidden outside the cursor's line.
+- Tables editable in place, with widths saved in `<!-- cols: ... -->`.
+- LaTeX formulas with KaTeX: `$...$` inline and `$$...$$` as a block.
+- Images: `![text|300](adjuntos/foto.png)`, where the number is the width in pixels. Pasted images are saved in `adjuntos/`.
+- Charts with a `grafica` block:
 
   ```grafica
   tipo: barras
-  titulo: Notas
+  titulo: Grades
   x: P1, P2, P3
-  Media: 6, 7.5, 8
+  Average: 6, 7.5, 8
   ```
 
-  `tipo` admite `barras`, `linea` o `puntos`. `x` son las etiquetas y cada línea restante es una serie. Si la sintaxis falla, el bloque muestra el error.
-- Fuente serif por nota con `fuente: serif` en el frontmatter, o por defecto en la bóveda.
-- Esquema: mapa mental de la nota con tres niveles de detalle, exportable como SVG o insertable en la nota.
-- Búsqueda dentro de la nota y en toda la bóveda. La de la bóveda ignora acentos y pone primero las coincidencias de título.
+  `tipo` accepts `barras` (bars), `linea` (line) or `puntos` (points). `x` holds the labels and each remaining line is a series. If the syntax is wrong, the block shows the error.
+- Per-note serif font with `fuente: serif` in the frontmatter, or as the vault default.
+- Outline: a mind map of the note with three levels of detail, exportable as SVG or insertable in the note.
+- Search within the note and across the vault. Vault search ignores accents and ranks title matches first.
 
-**Estudiar.**
-- Tarjetas sacadas de tus apuntes (`pregunta :: respuesta`, definiciones, listas, tablas, fórmulas, negritas), sin IA ni red, con repaso espaciado. Las tarjetas malas se descartan.
-- Simulacros de examen (test, verdadero o falso, respuesta corta y desarrollo), con reloj y penalización. Cerrar a mitad pierde el intento.
-- Cuenta atrás hasta el próximo parcial en la barra de estado.
+**Study.**
+- Flashcards drawn from your notes (`question :: answer`, definitions, lists, tables, formulas, bold text), with no AI or network, and spaced repetition. Bad cards can be discarded.
+- Mock exams (multiple choice, true or false, short answer and essay), with timer and penalty. Closing midway loses the attempt.
+- Countdown to the next term exam in the status bar.
 
-**Artículos y archivos.**
-- Guardar un artículo por DOI o PubMed como nota, con autores, revista y resumen.
-- La bóveda muestra todos los archivos: visor de PDF, imágenes, audio y vídeo, con marcas de tiempo en la nota. Los demás se abren con la aplicación del sistema.
+**Articles and files.**
+- Save an article by DOI or PubMed as a note, with authors, journal and abstract.
+- The vault shows every file: viewer for PDF, images, audio and video, with timestamps in the note. Other files open with the system app.
 
-**OCR de una zona.** «Capturar texto de la pantalla» reconoce una región y deja guardarla como nota. En Linux usa el portal de capturas y `tesseract` (con `tesseract-ocr-spa` para los acentos); en Windows y macOS, el OCR del sistema.
+**Region OCR.** "Capture text from the screen" recognises a region and lets you save it as a note. On Linux it uses the screenshot portal and `tesseract` (with `tesseract-ocr-spa` for accents); on Windows and macOS, the system OCR.
 
-**Búsqueda por significado y etiquetas.** Con un modelo de unos 268 MB que se descarga desde Ajustes > Herramientas locales, la búsqueda añade notas parecidas y las propiedades sugieren etiquetas. Todo se calcula en el equipo.
+**Search by meaning and tags.** With a model of about 268 MB downloaded from Settings > Local tools, search adds similar notes and the properties panel suggests tags. Everything is computed on your computer.
 
-**Vídeo, audio y PDF en las notas.** `![](clase.mp4)` muestra un reproductor (admite `|300` y `#t=`) y `![](tema.pdf#page=3)` la página del PDF.
+**Video, audio and PDF in notes.** `![](clase.mp4)` shows a player (accepts `|300` and `#t=`) and `![](tema.pdf#page=3)` the PDF page.
 
-**Lienzo.** «Insertar lienzo» abre una hoja para dibujar a mano, con lápiz, borrador, selección y zoom; se guarda como SVG en `adjuntos/`. La presión del lápiz está sin probar con hardware.
+**Canvas.** "Insert canvas" opens a sheet for drawing by hand, with pen, eraser, selection and zoom; it is saved as SVG in `adjuntos/`. Pen pressure has not been tested with hardware.
 
-**Del lienzo a la nota.** De la selección (o de todo el lienzo):
-- «Crear gráfica» convierte ejes y curvas dibujados en un bloque `grafica`, solo con geometría. Si no reconoce los ejes, se marca su zona con un rectángulo.
-- «Pasar a texto» usa un modelo de visión que ya tengas en este equipo (API compatible con OpenAI, por ejemplo Ollama), solo en `localhost`; Nuedu no lo instala. Sin él usa el OCR, que lee mal la letra a mano. Aún no se ha probado con ningún modelo real.
+**From canvas to note.** From the selection (or the whole canvas):
+- "Create chart" turns drawn axes and curves into a `grafica` block, using geometry only. If it does not recognise the axes, you mark their area with a rectangle.
+- "Convert to text" uses a vision model you already have on this computer (OpenAI-compatible API, for example Ollama), on `localhost` only; Nuedu does not install it. Without one it uses OCR, which reads handwriting badly. It has not yet been tried with any real model.
 
-El resultado se revisa antes de guardarlo como nota o añadirlo a la abierta.
+The result is reviewed before you save it as a note or add it to the open one.
 
-**LaTeX.** Los `.tex` se compilan a PDF con Tectonic (se puede descargar desde Ajustes) o `latexmk`. En Linux la compilación va dentro de `bubblewrap` (necesario) y solo ve la carpeta del documento y sus subcarpetas; las rutas `../` fuera de ella fallan. En Windows y macOS no hay aislamiento: compila solo documentos de confianza.
+**LaTeX.** `.tex` files are compiled to PDF with Tectonic (downloadable from Settings) or `latexmk`. On Linux compilation runs inside `bubblewrap` (required) and only sees the document's folder and subfolders; `../` paths leading outside it fail. On Windows and macOS there is no sandbox: compile only documents you trust.
 
-**Plugins.** Se instalan desde una carpeta, corren aislados y sin red, y piden permisos. Véase [docs/PLUGINS.md](docs/PLUGINS.md).
+**Plugins.** Installed from a folder, run isolated with no network, and ask for permissions. See [docs/PLUGINS.md](docs/PLUGINS.md).
 
-**Importar y exportar.**
-- Importar PDF: crea una nota por archivo. Usa pdf-extract y, si falla, libpdfium. No hace OCR, así que un PDF escaneado da error.
-- Exportar nota (o carpeta, a PDF) a PDF con Inter y fórmulas incluidas, a HTML autocontenido o a Markdown.
+**Import and export.**
+- Import PDF: creates one note per file. Uses pdf-extract and, if that fails, libpdfium. It does no OCR, so a scanned PDF gives an error.
+- Export a note (or a folder, to PDF) to PDF with Inter and formulas included, to self-contained HTML or to Markdown.
 
-## Dónde se guardan los datos
+## Install
+
+Download a package from the [latest release](https://github.com/ykantguillecode/Nuedu/releases/latest) (Linux, Windows and macOS).
+
+## Usage
+
+### Where data is stored
 
 ```
-mi-bóveda/
-├── Biología/            carpeta = asignatura (mientras no exista subjects.json)
-│   ├── P1/              subcarpeta = parcial
-│   ├── adjuntos/        imágenes pegadas
-│   └── Tema 1.md
+my-vault/
+├── Biology/             folder = subject (while there is no subjects.json)
+│   ├── P1/              subfolder = term exam
+│   ├── adjuntos/        pasted images
+│   └── Topic 1.md
 └── .nuedu/
-    ├── config.json      ajustes de la bóveda (asistente)
-    ├── subjects.json    asignaturas y parciales
-    ├── favorites.json   favoritos
-    ├── repaso.json      progreso de las tarjetas
-    ├── examenes.json    historial de simulacros
-    └── workspace.json   sesión: pestañas y disposición
+    ├── config.json      vault settings (wizard)
+    ├── subjects.json    subjects and term exams
+    ├── favorites.json   favourites
+    ├── repaso.json      flashcard progress
+    ├── examenes.json    mock exam history
+    └── workspace.json   session: tabs and layout
 ```
 
-Frontmatter de una nota (todo opcional):
+Note frontmatter (all optional):
 
 ```yaml
 ---
-asignatura: Genética
-parcial: P1
-fuente: serif
-etiquetas: [herencia, mendel]
+asignatura: Genetics   # subject
+parcial: P1            # term exam
+fuente: serif          # font
+etiquetas: [heredity, mendel]   # tags
 ---
 ```
 
-- `asignatura: ninguna` deja la nota fuera de las asignaturas. Si la asignatura del frontmatter no coincide con la de la carpeta, el parcial de la carpeta se ignora.
-- `subjects.json` se escribe al editar las asignaturas por primera vez. Sin él, las asignaturas se derivan de las carpetas de primer nivel. Si el fichero está corrupto, la app da error y no lo sobrescribe.
-- Los ficheros se escriben de forma atómica. Las carpetas `.orbitrs` y `.rsmd` de versiones anteriores se migran a `.nuedu`.
+- `asignatura: ninguna` keeps the note out of all subjects. If the frontmatter subject does not match the folder's, the folder's term exam is ignored.
+- `subjects.json` is written the first time you edit subjects. Without it, subjects are derived from the top-level folders. If the file is corrupt, the app reports an error and does not overwrite it.
+- Files are written atomically. `.orbitrs` and `.rsmd` folders from earlier versions are migrated to `.nuedu`.
 
-## Red
+### System integration
 
-Nuedu no sincroniza ni envía telemetría. «Guardar artículo» consulta doi.org y PubMed al pulsar «Buscar». El modelo de búsqueda (huggingface.co) y Tectonic (GitHub) se descargan solo al pedirlo, y Tectonic baja paquetes al compilar por primera vez. El modelo de visión solo puede estar en este equipo. Las imágenes remotas que pongas en una nota se cargan de su servidor.
+From **Settings > Integration** you can install, without administrator rights and reversibly, your platform's menus and associations: launcher and `nuedu://` links, Dolphin, Nautilus and Nemo menus, and the KRunner search on Linux; the Explorer menu on Windows; a global shortcut on Windows and macOS. The Nautilus script and the Explorer entry are always named "Guardar en Nuedu" (Save to Nuedu), even when the app is in English: renaming it with the language would orphan the one already installed.
 
-## Integración con el sistema
+Search from the system (from 3 letters, up to 8 results, in the last opened vault):
 
-Desde **Ajustes > Integración** se instalan, sin administrador y de forma reversible, los menús y asociaciones de tu plataforma: lanzador y enlaces `nuedu://`, menús de Dolphin, Nautilus y Nemo, y el buscador de KRunner en Linux; menú del Explorador en Windows; atajo global en Windows y macOS. El nombre del guion de Nautilus y de la entrada del Explorador es siempre «Guardar en Nuedu», aunque la app esté en inglés: cambiarlo con el idioma dejaría huérfano el ya instalado.
+- **KDE:** KRunner, once enabled in Settings. Restart KRunner for it to appear.
+- **GNOME:** only with the deb and rpm packages, which install the provider system-wide; the AppImage cannot.
+- **Windows and macOS:** there is no provider of its own; it depends on the system index covering your `.md` files.
 
-Búsqueda desde el sistema (a partir de 3 letras, hasta 8 resultados, en la última bóveda abierta):
-
-- **KDE:** KRunner, al activarlo en Ajustes. Reinicia KRunner para que aparezca.
-- **GNOME:** solo con los paquetes deb y rpm, que instalan el proveedor para todo el sistema; la AppImage no puede.
-- **Windows y macOS:** no hay proveedor propio; depende de que el índice del sistema cubra tus `.md`.
-
-Línea de órdenes:
+Command line:
 
 ```
-nuedu [archivo…]              abre archivos
-nuedu --guardar <archivo…>    guarda copias en la bóveda
-nuedu --guardar-seleccion     crea una nota con el texto seleccionado (o copiado)
-nuedu --ocr                   captura texto de la pantalla
-nuedu --sin-plugins           arranca con los plugins desactivados
+nuedu [file…]                 opens files
+nuedu --guardar <file…>       saves copies into the vault
+nuedu --guardar-seleccion     creates a note from the selected (or copied) text
+nuedu --ocr                   captures text from the screen
+nuedu --sin-plugins           starts with plugins disabled
 ```
 
-## Atajos
+### Shortcuts
 
-| Acción | Atajo |
+| Action | Shortcut |
 |---|---|
-| Menús | F10 o Alt |
-| Nueva nota / ajustes | Ctrl+N / Ctrl+, |
-| Buscar en la bóveda | Ctrl+Mayús+F |
-| Guardar / cerrar pestaña | Ctrl+S / Ctrl+W |
-| Abrir carpeta | Ctrl+O |
-| Barra lateral | Ctrl+\\ |
-| Cambiar de pestaña | Ctrl+Tab, Ctrl+Mayús+Tab |
-| Buscar en la nota | Ctrl+F o Ctrl+H |
-| Propiedades / esquema | Ctrl+Alt+B / Ctrl+M |
-| Negrita, cursiva, tachado | Ctrl+B, Ctrl+I, Ctrl+Mayús+X |
-| Títulos 1-3 | Ctrl+Alt+1, 2, 3 |
-| Viñetas, numerada, tareas | Ctrl+Mayús+8, 7, 9 |
-| Cita / bloque de código | Ctrl+Mayús+. / Ctrl+Alt+C |
-| Enlace / imagen / fórmula en línea | Ctrl+K / Ctrl+Alt+I / Ctrl+Alt+M |
+| Menus | F10 or Alt |
+| New note / settings | Ctrl+N / Ctrl+, |
+| Search the vault | Ctrl+Shift+F |
+| Save / close tab | Ctrl+S / Ctrl+W |
+| Open folder | Ctrl+O |
+| Sidebar | Ctrl+\\ |
+| Switch tab | Ctrl+Tab, Ctrl+Shift+Tab |
+| Search in the note | Ctrl+F or Ctrl+H |
+| Properties / outline | Ctrl+Alt+B / Ctrl+M |
+| Bold, italic, strikethrough | Ctrl+B, Ctrl+I, Ctrl+Shift+X |
+| Headings 1-3 | Ctrl+Alt+1, 2, 3 |
+| Bulleted, numbered, tasks | Ctrl+Shift+8, 7, 9 |
+| Quote / code block | Ctrl+Shift+. / Ctrl+Alt+C |
+| Link / image / inline formula | Ctrl+K / Ctrl+Alt+I / Ctrl+Alt+M |
 
-## Requisitos y desarrollo
+## Build from source
 
-Necesitas Node.js con npm, Rust con edición 2024 (1.85 o posterior) y las dependencias de sistema de Tauri 2 para tu plataforma. El repositorio no fija versiones de Node.
+You need Node.js with npm, Rust with edition 2024 (1.85 or later) and the Tauri 2 system dependencies for your platform. The repository does not pin Node versions.
 
 ```bash
 npm install
-npm run tauri dev          # aplicación con recarga en caliente
-npm run tauri build        # paquete de distribución
+npm run tauri dev          # app with hot reload
+npm run tauri build        # distribution package
 npm run check              # svelte-check
-npm test                   # tests del frontend
-npm run build              # solo frontend (salida en build/)
+npm test                   # frontend tests
+npm run build              # frontend only (output in build/)
 cargo test --workspace
 cargo clippy --workspace --all-targets
 ```
 
-## Estructura
+### Layout
 
-- `src/`: frontend en Svelte 5 y SvelteKit. `lib/workspace/` tiene el estado por módulos y `lib/api.ts` es el único puente con Tauri.
-- `src-tauri/`: comandos Tauri finos, vigilancia de la carpeta, sesión e integración con el escritorio. Incluye `libs/libpdfium.so`.
-- `crates/nuedu-core/`: lógica de bóveda sin Tauri (vault, index, frontmatter, subjects, config, tarjetas, repaso y exámenes).
-- `crates/nuedu-pdf/`: texto y visor de PDF.
-- `crates/nuedu-papers/`: DOI y PubMed.
-- `crates/nuedu-ocr/`: captura, OCR y modelo de visión local.
-- `crates/nuedu-semantica/`: búsqueda por significado y etiquetas.
-- `crates/nuedu-tinta/`: trazo del lienzo.
-- `crates/nuedu-tex/`: compilación de LaTeX.
-- `crates/nuedu-descarga/`: descargas verificadas.
-- `packaging/linux/`: ficheros que instalan deb y rpm.
-- [docs/PARIDAD.md](docs/PARIDAD.md): comparativa con Notion y Obsidian y plan de paridad.
+- `src/`: frontend in Svelte 5 and SvelteKit. `lib/workspace/` holds the state in modules and `lib/api.ts` is the only bridge to Tauri.
+- `src-tauri/`: thin Tauri commands, folder watching, session and desktop integration. Includes `libs/libpdfium.so`.
+- `crates/nuedu-core/`: vault logic without Tauri (vault, index, frontmatter, subjects, config, flashcards, review and exams).
+- `crates/nuedu-pdf/`: PDF text and viewer.
+- `crates/nuedu-papers/`: DOI and PubMed.
+- `crates/nuedu-ocr/`: capture, OCR and local vision model.
+- `crates/nuedu-semantica/`: search by meaning and tags.
+- `crates/nuedu-tinta/`: canvas strokes.
+- `crates/nuedu-tex/`: LaTeX compilation.
+- `crates/nuedu-descarga/`: verified downloads.
+- `packaging/linux/`: files installed by deb and rpm.
+- [docs/PARIDAD.md](docs/PARIDAD.md) (in Spanish): comparison with Notion and Obsidian and parity plan.
 
-## Limitaciones
+## Privacy
 
-- El uso diario solo se ha probado en Linux. El código específico de Windows y macOS (integración, OCR, atajo global) está sin probar en equipos reales.
-- El buscador de GNOME y los menús de Nautilus y Nemo están sin probar en esos escritorios.
-- No hay sincronización, y no está prevista.
-- Las tarjetas salen de reglas sobre el texto: algunas serán malas.
-- La reproducción de vídeo y audio en Linux depende de los códecs de GStreamer instalados.
+Nuedu does not sync or send telemetry. "Save article" queries doi.org and PubMed when you press "Search". The search model (huggingface.co) and Tectonic (GitHub) are downloaded only when you ask, and Tectonic fetches packages the first time it compiles. The vision model can only be on this computer. Remote images you put in a note are loaded from their server.
 
-## Licencia
+## Status and limitations
 
-GPL-3.0-or-later. Véase [LICENSE](LICENSE).
+Alpha, version 1.0.0-alpha.7. The features described here are those of the current branch; the latest release may not have all of them.
+
+- Daily use has only been tested on Linux. The Windows and macOS specific code (integration, OCR, global shortcut) has not been tested on real machines.
+- The GNOME search provider and the Nautilus and Nemo menus have not been tested on those desktops.
+- There is no sync, and none is planned.
+- Flashcards come from rules applied to the text: some will be bad.
+- Video and audio playback on Linux depends on the installed GStreamer codecs.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](LICENSE).
